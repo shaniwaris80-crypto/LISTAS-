@@ -7,7 +7,8 @@ const ui=fs.readFileSync(new URL('./ui.js',import.meta.url),'utf8');
 const auditedImprovements=fs.readFileSync(new URL('./mejoras-auditoria.js',import.meta.url),'utf8');
 const performanceLayer=fs.readFileSync(new URL('./rendimiento.js',import.meta.url),'utf8');
 const fastDeliveryLayer=fs.readFileSync(new URL('./reparto-rapido.js',import.meta.url),'utf8')
- .replace("if(typeof window!=='undefined'){","if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){");
+ .replace("if(typeof window!=='undefined'){","if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){")
+ .replace(" setInterval(()=>{if(ARSLAN_FAST_DELIVERY.queue.length&&!ARSLAN_FAST_DELIVERY.running&&arslanFastDeliveryCloudReady())void arslanFastDeliveryDrain();},2500);"," if(typeof setInterval==='function')setInterval(()=>{if(ARSLAN_FAST_DELIVERY.queue.length&&!ARSLAN_FAST_DELIVERY.running&&arslanFastDeliveryCloudReady())void arslanFastDeliveryDrain();},2500);");
 const css=fs.readFileSync(new URL('./estilos.css',import.meta.url),'utf8');
 const auditedCss=fs.readFileSync(new URL('./mejoras-auditoria.css',import.meta.url),'utf8');
 const performanceCss=fs.readFileSync(new URL('./rendimiento.css',import.meta.url),'utf8');
