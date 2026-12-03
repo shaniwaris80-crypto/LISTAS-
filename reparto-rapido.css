@@ -1,0 +1,24 @@
+/* ARSLAN LISTAS NEXT · reparto instantáneo 2026-12-03 */
+.fast-delivery-status{
+ position:sticky;top:82px;z-index:65;display:flex;align-items:center;gap:10px;
+ min-height:46px;margin:0 0 11px;padding:10px 13px;border:1px solid #b9dfc5;
+ border-radius:11px;background:#effaf2;color:#116b36;box-shadow:0 3px 12px rgba(8,80,34,.08);
+ font-size:12px;
+}
+.fast-delivery-status[hidden]{display:none!important}
+.fast-delivery-status>span:not(.fast-delivery-spinner){display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}
+.fast-delivery-status b{font-size:13px;font-weight:850}
+.fast-delivery-status small{color:#4f6e58;line-height:1.35}
+.fast-delivery-status.error{border-color:#edc0c4;background:#fff3f4;color:#a91f2a}
+.fast-delivery-status.error small{color:#7d4a4e}
+.fast-delivery-spinner{width:17px;height:17px;flex:0 0 17px;border:2px solid #b8ddc3;border-top-color:#0b813b;border-radius:50%;animation:fast-delivery-spin .65s linear infinite}
+@keyframes fast-delivery-spin{to{transform:rotate(360deg)}}
+.delivery-optimistic{border-color:#78c691!important;background:#f2fbf5!important}
+.delivery-optimistic .delivery-count{background:#e1f6e7;color:#08753a}
+.delivery-optimistic .details{color:#15723d!important;font-weight:700}
+.delivery-optimistic .check{border-color:#179048;color:#179048}
+@media(max-width:850px){
+ .fast-delivery-status{top:64px;margin-left:0;margin-right:0;min-height:48px}
+ .delivery-optimistic{transform:translateZ(0)}
+}
+@media(prefers-reduced-motion:reduce){.fast-delivery-spinner{animation:none}}
