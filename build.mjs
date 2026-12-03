@@ -3,7 +3,8 @@ const motor=fs.readFileSync(new URL('./motor.mjs',import.meta.url),'utf8').repla
 const core=fs.readFileSync(new URL('./sync-core.mjs',import.meta.url),'utf8').replace(/\bexport\s+(?=(?:const|function|class|let)\b)/g,'');
 const cloudConf=fs.readFileSync(new URL('./firebase-config.js',import.meta.url),'utf8');
 const cloudAdapter=fs.readFileSync(new URL('./firebase-adapter.js',import.meta.url),'utf8');
-const ui=fs.readFileSync(new URL('./ui.js',import.meta.url),'utf8');
+const ui=fs.readFileSync(new URL('./ui.js',import.meta.url),'utf8')
+ .replace('void bootCloud();',"if(typeof window!=='undefined'&&window.location)void bootCloud();else render();");
 const auditedImprovements=fs.readFileSync(new URL('./mejoras-auditoria.js',import.meta.url),'utf8');
 const performanceLayer=fs.readFileSync(new URL('./rendimiento.js',import.meta.url),'utf8');
 const fastDeliveryLayer=fs.readFileSync(new URL('./reparto-rapido.js',import.meta.url),'utf8')
