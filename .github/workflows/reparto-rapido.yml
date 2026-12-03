@@ -1,0 +1,43 @@
+name: Reparto instantáneo ARSLAN
+on:
+  push:
+    branches:
+      - fix/reparto-instantaneo-20261203
+  pull_request:
+    paths:
+      - 'reparto-rapido.js'
+      - 'reparto-rapido.css'
+      - 'build.mjs'
+      - 'package.json'
+      - 'tests/test_reparto_rapido.mjs'
+      - '.github/workflows/reparto-rapido.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compilar y ejecutar todas las pruebas
+        run: npm run check
+      - name: Publicar HTML compilado en la rama
+        if: github.event_name == 'push'
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "index.html ya está actualizado"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html
+            git commit -m "build: compile instant delivery queue"
+            git push origin HEAD:${{ github.ref_name }}
+          fi

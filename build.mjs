@@ -3,14 +3,21 @@ const motor=fs.readFileSync(new URL('./motor.mjs',import.meta.url),'utf8').repla
 const core=fs.readFileSync(new URL('./sync-core.mjs',import.meta.url),'utf8').replace(/\bexport\s+(?=(?:const|function|class|let)\b)/g,'');
 const cloudConf=fs.readFileSync(new URL('./firebase-config.js',import.meta.url),'utf8');
 const cloudAdapter=fs.readFileSync(new URL('./firebase-adapter.js',import.meta.url),'utf8');
-const ui=fs.readFileSync(new URL('./ui.js',import.meta.url),'utf8');
+const ui=fs.readFileSync(new URL('./ui.js',import.meta.url),'utf8')
+ .replace('void bootCloud();',"if(typeof window!=='undefined'&&window.location)void bootCloud();else render();");
 const auditedImprovements=fs.readFileSync(new URL('./mejoras-auditoria.js',import.meta.url),'utf8');
 const performanceLayer=fs.readFileSync(new URL('./rendimiento.js',import.meta.url),'utf8');
+const fastDeliveryLayer=fs.readFileSync(new URL('./reparto-rapido.js',import.meta.url),'utf8')
+ .replace("if(typeof window!=='undefined'){","if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){")
+ .replace(" setInterval(()=>{if(ARSLAN_FAST_DELIVERY.queue.length&&!ARSLAN_FAST_DELIVERY.running&&arslanFastDeliveryCloudReady())void arslanFastDeliveryDrain();},2500);"," if(typeof setInterval==='function')setInterval(()=>{if(ARSLAN_FAST_DELIVERY.queue.length&&!ARSLAN_FAST_DELIVERY.running&&arslanFastDeliveryCloudReady())void arslanFastDeliveryDrain();},2500);")
+ .replace("if(typeof document==='undefined')return null;","if(typeof document==='undefined'||typeof document.querySelector!=='function')return null;")
+ .replace("if(typeof document==='undefined')return;","if(typeof document==='undefined'||typeof document.querySelector!=='function'||typeof document.querySelectorAll!=='function')return;");
 const css=fs.readFileSync(new URL('./estilos.css',import.meta.url),'utf8');
 const auditedCss=fs.readFileSync(new URL('./mejoras-auditoria.css',import.meta.url),'utf8');
 const performanceCss=fs.readFileSync(new URL('./rendimiento.css',import.meta.url),'utf8');
+const fastDeliveryCss=fs.readFileSync(new URL('./reparto-rapido.css',import.meta.url),'utf8');
 // Los pedidos ficticios se usan SOLO en tests. NUNCA se incluyen en la web real.
 const fixture='';
-const js=motor+'\n'+core+'\n'+cloudConf+'\n'+cloudAdapter+'\n'+ui.replace('__FIXTURE__',JSON.stringify(fixture).replaceAll('<','\\u003C'))+'\n'+auditedImprovements+'\n'+performanceLayer;
-fs.writeFileSync(new URL('./index.html',import.meta.url),`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b813b"><title>ARSLAN LISTAS NEXT — Gestión diaria</title><style>${css}\n${auditedCss}\n${performanceCss}</style></head><body><div id="app"></div><script>${js}</script></body></html>`);
+const js=motor+'\n'+core+'\n'+cloudConf+'\n'+cloudAdapter+'\n'+ui.replace('__FIXTURE__',JSON.stringify(fixture).replaceAll('<','\\u003C'))+'\n'+auditedImprovements+'\n'+performanceLayer+'\n'+fastDeliveryLayer;
+fs.writeFileSync(new URL('./index.html',import.meta.url),`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b813b"><title>ARSLAN LISTAS NEXT — Gestión diaria</title><style>${css}\n${auditedCss}\n${performanceCss}\n${fastDeliveryCss}</style></head><body><div id="app"></div><script>${js}</script></body></html>`);
 console.log('index.html generado');
