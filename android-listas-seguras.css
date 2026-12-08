@@ -1,0 +1,33 @@
+/* ARSLAN LISTAS NEXT · Android fluido y listas seguras */
+.order-safe-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px;padding:0 0 0 58px}
+.order-safe-actions .btn{min-height:42px}
+.safe-list-undo{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 15px}
+.safe-list-undo>span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.safe-list-undo small{color:#7a6842}
+.delivery-optimistic{border-color:#79c88f!important;background:#f2fbf5!important}
+.delivery-optimistic .delivery-count{background:#dff5e6;color:#08753a}
+
+@media (hover:none) and (pointer:coarse){
+ button,[data-action]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+ .delivery-pending .item,.delivery-completed .item{
+  contain:layout paint style;
+  content-visibility:auto;
+  contain-intrinsic-size:96px;
+  box-shadow:none!important;
+ }
+ .delivery-pending .btn,.delivery-completed .btn,.delivery-pending .clickable,.delivery-completed .clickable{
+  transition:none!important;
+  animation:none!important;
+ }
+ .delivery-pending .item:active,.delivery-completed .item:active{transform:none!important}
+ .fast-delivery-spinner{animation-duration:.9s}
+}
+@media(max-width:850px){
+ .order-safe-actions{padding-left:52px;margin-top:10px}
+ .order-safe-actions .btn{flex:1 1 135px}
+ .safe-list-undo{align-items:flex-start;flex-direction:column}
+ .safe-list-undo .btn{width:100%}
+}
+@media(max-width:390px){
+ .order-safe-actions{padding-left:0}
+}
