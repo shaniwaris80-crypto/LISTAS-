@@ -1,6 +1,25 @@
 // ARSLAN LISTAS NEXT · compatibilidad operativa de identidad única.
 // Conserva todas las líneas y movimientos; únicamente compara claves equivalentes.
 
+// La primera versión calculaba la distancia pero no la conservaba en el objeto
+// de puntuación; por eso dos erratas cortas podían dejar la lista sin sugerencias.
+arslanIdentityRelated=function(name,state,limit=5){
+ const index=arslanIdentityIndex(state),raw=arslanIdentityAliasTarget(name,state),tokens=arslanIdentityTokens(raw),signature=arslanIdentitySignature(raw);
+ if(!tokens.length)return [];
+ const tokenSet=new Set(tokens),family=tokens[0];
+ return index.entries
+  .filter(entry=>arslanIdentityCompatible(tokens,entry.tokens))
+  .map(entry=>{
+   const overlap=entry.tokens.reduce((sum,token)=>sum+(tokenSet.has(token)?1:0),0);
+   const familyMatch=entry.tokens.includes(family)?1:0;
+   const distance=arslanIdentityDistance(signature,entry.signature);
+   return {...entry,distance,score:distance-overlap*3-familyMatch*2,overlap};
+  })
+  .filter(entry=>entry.overlap>0||entry.distance<=Math.max(2,Math.ceil(signature.length*.34)))
+  .sort((a,b)=>a.score-b.score||b.overlap-a.overlap||a.product.localeCompare(b.product,'es',{numeric:true}))
+  .slice(0,limit).map(entry=>entry.product);
+};
+
 destinationLines=function(state,dest){
  if(!state.destinations.some(item=>item.id===dest))throw Error('Destino desconocido');
  const map=new Map();
