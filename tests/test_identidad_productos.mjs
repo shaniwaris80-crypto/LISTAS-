@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs';
 const motor=readFileSync(new URL('../motor.mjs',import.meta.url),'utf8')
  .replace(/\bexport\s+(?=(?:const|function|class|let)\b)/g,'');
 const identity=readFileSync(new URL('../identidad-productos.js',import.meta.url),'utf8');
-const api=new Function('structuredClone',motor+'\n'+identity+`;return {
+const operations=readFileSync(new URL('../identidad-productos-operaciones.js',import.meta.url),'utf8');
+const api=new Function('structuredClone',motor+'\n'+identity+'\n'+operations+`;return {
  createState,importBlocks,totals,matchCatalog,normalizedProductName,normalizedProductKey,
- sameProductKey,parseOrderLine,confirmProduct,suggest,assignSupplier,
+ sameProductKey,parseOrderLine,confirmProduct,suggest,assignSupplier,quickAssign,destinationLines,
  arslanIdentityUnit,arslanIdentityDuplicateSummary
 };`)(structuredClone);
 
@@ -100,6 +101,28 @@ test('Las sugerencias respetan calibres y proponen el producto parecido correcto
  const s=state();
  assert.ok(api.suggest('AGUACAT GRANE',s.catalog).includes('AGUACATE GRANEL'));
  assert.deepEqual(api.suggest('GOLDEN 29',s.catalog).filter(name=>/GOLDEN (24|28)/.test(name)),[]);
+});
+
+test('Asignación con una clave antigua no crea otro borrador y se puede desasignar',()=>{
+ const s=state();
+ api.importBlocks(s,`PEDIDO SP\n1 SACO CEBOLLA NORMAL\nPEDIDO SL\n2 CEBOLLA NORMAL`);
+ const row=api.totals(s).find(item=>item.product==='CEBOLLA NORMAL'&&item.unit==='BULTO');
+ assert.equal(row.total,3);
+ api.assignSupplier(s,'CEBOLLA NORMAL|SACO','ESMO',3);
+ assert.equal(s.allocations.length,1);
+ assert.equal(s.allocations[0].key,row.key);
+ assert.equal(api.quickAssign(s,row.key,'ESMO'),'DESASIGNADO');
+ assert.equal(s.allocations.length,0);
+});
+
+test('El pedido individual también agrupa nombres y unidades equivalentes',()=>{
+ const s=state();
+ api.importBlocks(s,`PEDIDO SP\n2 AGUACATE GRANEL\n1 CAJA AGUACATES GRANEL`);
+ const rows=api.destinationLines(s,'SP');
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].product,'AGUACATE GRANEL');
+ assert.equal(rows[0].unit,'BULTO');
+ assert.equal(rows[0].q,3);
 });
 
 test('El diagnóstico de duplicados no modifica los datos',()=>{
