@@ -28,7 +28,7 @@ function arslanConflictPanel(){
  if(!conflict)return '';
  const local=arslanConflictSummary(conflict.local||state),remote=arslanConflictSummary(conflict.remote?.data||{});
  return `<div class="card conflict-safe-panel"><div class="sectionline"><h2>Resolver conflicto sin perder datos</h2>${pill('EDICIÓN BLOQUEADA','err')}</div>
-  <div class="notice amber"><b>Hay dos copias de la misma jornada.</b> La aplicación no permitirá enviar proveedores, comprar ni repartir hasta resolverlo. Primero se descargarán ambas copias.</div>
+  <div class="notice amber"><b>Hay dos copias de la misma jornada.</b> La aplicación no permitirá enviar proveedores, comprar ni repartir hasta resolverlo. Primero se descargará un paquete con ambas copias.</div>
   <div class="account-cards conflict-comparison">${arslanConflictColumn('Este dispositivo',local,'warn')}${arslanConflictColumn('Firebase',remote,'ok')}</div>
   <p class="subtle">«Combinar sin perder datos» solo une historiales añadidos y cambios independientes. Si ambos dispositivos tocaron el mismo producto o una jornada distinta, seguirá bloqueado para revisión manual.</p>
   <div class="tools"><button type="button" class="btn dark" data-action="cloud-merge-safe">Combinar sin perder datos</button><button type="button" class="btn" data-action="cloud-backup-conflict">Descargar las dos copias</button></div>
@@ -38,8 +38,13 @@ function arslanConflictPanel(){
 function arslanConflictDownloadBoth(){
  const conflict=cloudEngine?.conflict;if(!conflict)throw Error('No hay conflicto pendiente');
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
- download(`ARSLAN_CONFLICTO_DISPOSITIVO_${state.day}_${stamp}.json`,JSON.stringify(conflict.local||state,null,2),'application/json');
- setTimeout(()=>download(`ARSLAN_CONFLICTO_FIREBASE_${conflict.remote?.data?.day||state.day}_${stamp}.json`,JSON.stringify(conflict.remote?.data||{},null,2),'application/json'),180);
+ const payload={
+  version:1,kind:'ARSLAN_CONFLICT_BACKUP',createdAt:new Date().toISOString(),
+  device:{day:(conflict.local||state)?.day||state.day,data:conflict.local||state},
+  firebase:{revision:conflict.remote?.revision??null,day:conflict.remote?.data?.day||state.day,data:conflict.remote?.data||{}},
+  note:'Este archivo conserva las dos versiones. No se restaura automáticamente.'
+ };
+ download(`ARSLAN_CONFLICTO_DOS_COPIAS_${state.day}_${stamp}.json`,JSON.stringify(payload,null,2),'application/json');
 }
 
 const arslanConflictOriginalCloudPanel=cloudPanel;
@@ -62,13 +67,13 @@ const arslanConflictOriginalHandleAction=handleAction;
 handleAction=async function(action,key,target,dest){
  try{
   if(action==='cloud-backup-conflict'){
-   arslanConflictDownloadBoth();toastMessage='Se han preparado las copias del dispositivo y Firebase';render();return;
+   arslanConflictDownloadBoth();toastMessage='Se ha descargado un paquete con la copia del dispositivo y la de Firebase';render();return;
   }
   if(action==='cloud-merge-safe'){
    if(!cloudEngine?.conflict)throw Error('No hay conflicto pendiente');
    arslanConflictDownloadBoth();
    const result=await cloudEngine.resolveConflictSafely();
-   if(!result.ok){toastMessage='ERROR: '+(result.reason||'No se puede combinar automáticamente; conserva ambas copias');render();return;}
+   if(!result.ok){toastMessage='ERROR: '+(result.reason||'No se puede combinar automáticamente; conserva el paquete con ambas copias');render();return;}
    toastMessage='Conflicto resuelto: se conservaron los cambios independientes y Firebase está sincronizado';tab='cuenta';render();return;
   }
   return await arslanConflictOriginalHandleAction(action,key,target,dest);
