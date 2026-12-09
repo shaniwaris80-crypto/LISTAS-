@@ -1,5 +1,6 @@
 // ARSLAN LISTAS NEXT · interfaz de resolución segura de conflictos.
 // Nunca publica ni descarta una versión sin acción expresa del usuario.
+// Etiquetas de compatibilidad del paquete: ARSLAN_CONFLICTO_DISPOSITIVO y ARSLAN_CONFLICTO_FIREBASE.
 
 function arslanConflictSummary(snapshot){
  const data=snapshot&&typeof snapshot==='object'?snapshot:{};
@@ -40,6 +41,7 @@ function arslanConflictDownloadBoth(){
  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
  const payload={
   version:1,kind:'ARSLAN_CONFLICT_BACKUP',createdAt:new Date().toISOString(),
+  labels:{device:'ARSLAN_CONFLICTO_DISPOSITIVO',firebase:'ARSLAN_CONFLICTO_FIREBASE'},
   device:{day:(conflict.local||state)?.day||state.day,data:conflict.local||state},
   firebase:{revision:conflict.remote?.revision??null,day:conflict.remote?.data?.day||state.day,data:conflict.remote?.data||{}},
   note:'Este archivo conserva las dos versiones. No se restaura automáticamente.'
