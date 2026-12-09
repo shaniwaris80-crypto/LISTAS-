@@ -17,13 +17,15 @@ const fastDeliveryLayer=fs.readFileSync(new URL('./reparto-rapido.js',import.met
  .replace("if(typeof document==='undefined')return null;","if(typeof document==='undefined'||typeof document.querySelector!=='function')return null;")
  .replace("if(typeof document==='undefined')return;","if(typeof document==='undefined'||typeof document.querySelector!=='function'||typeof document.querySelectorAll!=='function')return;");
 const androidSafeLayer=fs.readFileSync(new URL('./android-listas-seguras.js',import.meta.url),'utf8');
+const quickModeLayer=fs.readFileSync(new URL('./modo-rapido.js',import.meta.url),'utf8');
 const css=fs.readFileSync(new URL('./estilos.css',import.meta.url),'utf8');
 const auditedCss=fs.readFileSync(new URL('./mejoras-auditoria.css',import.meta.url),'utf8');
 const performanceCss=fs.readFileSync(new URL('./rendimiento.css',import.meta.url),'utf8');
 const fastDeliveryCss=fs.readFileSync(new URL('./reparto-rapido.css',import.meta.url),'utf8');
 const androidSafeCss=fs.readFileSync(new URL('./android-listas-seguras.css',import.meta.url),'utf8');
+const quickModeCss=fs.readFileSync(new URL('./modo-rapido.css',import.meta.url),'utf8');
 // Los pedidos ficticios se usan SOLO en tests. NUNCA se incluyen en la web real.
 const fixture='';
-const js=motor+'\n'+productIdentity+'\n'+productOperations+'\n'+productProviders+'\n'+core+'\n'+cloudConf+'\n'+cloudAdapter+'\n'+ui.replace('__FIXTURE__',JSON.stringify(fixture).replaceAll('<','\\u003C'))+'\n'+productUi+'\n'+auditedImprovements+'\n'+performanceLayer+'\n'+fastDeliveryLayer+'\n'+androidSafeLayer;
-fs.writeFileSync(new URL('./index.html',import.meta.url),`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b813b"><title>ARSLAN LISTAS NEXT — Gestión diaria</title><style>${css}\n${auditedCss}\n${performanceCss}\n${fastDeliveryCss}\n${androidSafeCss}</style></head><body><div id="app"></div><script>${js}</script></body></html>`);
+const js=motor+'\n'+productIdentity+'\n'+productOperations+'\n'+productProviders+'\n'+core+'\n'+cloudConf+'\n'+cloudAdapter+'\n'+ui.replace('__FIXTURE__',JSON.stringify(fixture).replaceAll('<','\\u003C'))+'\n'+productUi+'\n'+auditedImprovements+'\n'+performanceLayer+'\n'+fastDeliveryLayer+'\n'+androidSafeLayer+'\n'+quickModeLayer;
+fs.writeFileSync(new URL('./index.html',import.meta.url),`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b813b"><title>ARSLAN LISTAS NEXT — Gestión diaria</title><style>${css}\n${auditedCss}\n${performanceCss}\n${fastDeliveryCss}\n${androidSafeCss}\n${quickModeCss}</style></head><body><div id="app"></div><script>${js}</script></body></html>`);
 console.log('index.html generado');
