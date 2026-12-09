@@ -45,6 +45,15 @@ ok('Cambiar de jornada mientras otro dispositivo trabaja continúa bloqueado',()
  assert.match(merged.reason,/jornada|Limpiar día/i);
 });
 
+ok('Pedido frente a compra manual continúa bloqueado aunque sean productos distintos',()=>{
+ const base=baseState(),local=clone(base),remote=clone(base);
+ local.manual.push({id:'m1',key:'BANANA|BULTO',q:1,confirmed:true});local.history.push({id:'hm'});
+ remote.orders.push({id:'o1',dest:'SL',product:'TOMATE RAMA',unit:'BULTO',q:1,review:false,issues:[],suggestions:[]});remote.history.push({id:'ho'});
+ const merged=API.mergeStates(base,local,remote);
+ assert.equal(merged.ok,false);
+ assert.match(merged.reason,/compras\/proveedores\/reparto|Conflicto/i);
+});
+
 await okAsync('SyncEngine combina automáticamente el falso conflicto y publica una sola versión',async()=>{
  const base=baseState(),local=clone(base),remoteData=clone(base);
  local.history.push({id:'hl'});local.allocations.push({id:'a1',key:'BANANA|BULTO',supplier:'ESMO',q:1,status:'draft'});
@@ -81,7 +90,7 @@ await okAsync('Resolver conflicto seguro conserva ambas copias y no publica si e
 
 await okAsync('Resolver conflicto seguro publica cambios independientes tras respaldarlos en la interfaz',async()=>{
  const base=baseState(),local=clone(base),remoteData=clone(base);
- local.history.push({id:'hl'});local.manual.push({id:'m1',key:'BANANA|BULTO',q:1,confirmed:true});
+ local.history.push({id:'hl'});local.allocations.push({id:'a1',key:'BANANA|BULTO',supplier:'ESMO',q:1,status:'draft'});
  remoteData.history.push({id:'hr'});remoteData.orders.push({id:'o1',dest:'SL',product:'TOMATE RAMA',unit:'BULTO',q:1,review:false,issues:[],suggestions:[]});
  let remote={revision:5,data:clone(remoteData)},updates=0;
  const engine=new API.SyncEngine({adapter:{async read(){return clone(remote);},async update(next,expected){assert.equal(expected,5);updates++;remote={revision:6,data:clone(next)};return clone(remote);}},initialState:local,meta:{revision:4,base:clone(base)},hasLocal:true,onApply(){},persist(){}});
@@ -90,7 +99,7 @@ await okAsync('Resolver conflicto seguro publica cambios independientes tras res
  assert.equal(result.ok,true,result.reason);
  assert.equal(updates,1);
  assert.equal(engine.status,'sincronizado');
- assert.ok(remote.data.manual.some(x=>x.id==='m1'));
+ assert.ok(remote.data.allocations.some(x=>x.id==='a1'));
  assert.ok(remote.data.orders.some(x=>x.id==='o1'));
  assert.equal(remote.data.history.length,2);
  engine.stop();
