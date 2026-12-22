@@ -1,5 +1,12 @@
 // Protección adicional para compras cerradas y distribución de sobrantes.
 
+// «Sin existencias hoy» describe el producto durante toda la jornada. Si entra
+// otro pedido del mismo producto ese día, también queda cerrado hasta reabrirlo.
+arslanPurchaseUnavailableQty=function(snapshot,key,remaining){
+ const record=arslanPurchaseAvailability(snapshot,key),raw=fix(Math.max(0,Number(remaining)||0));
+ return record&&raw>0?raw:0;
+};
+
 const ARSLAN_PURCHASE_SAFE_ORIGINAL_MANUAL_BUY=manualBuy;
 manualBuy=function(snapshot,key,q){
  if(arslanPurchaseAvailability(snapshot,key))throw Error('Este producto está marcado sin existencias. Pulsa «Volver a pendientes» antes de comprarlo.');
