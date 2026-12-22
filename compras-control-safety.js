@@ -24,3 +24,15 @@ const ARSLAN_PURCHASE_SAFE_ORIGINAL_SET_SURPLUS=arslanSetSurplusAllocation;
 arslanSetSurplusAllocation=function(snapshot,key,by){arslanValidateSurplusTargets(snapshot,key,by);return ARSLAN_PURCHASE_SAFE_ORIGINAL_SET_SURPLUS(snapshot,key,by);};
 const ARSLAN_PURCHASE_SAFE_ORIGINAL_CLEAR_SURPLUS=arslanClearSurplusAllocation;
 arslanClearSurplusAllocation=function(snapshot,key){arslanValidateSurplusTargets(snapshot,key,{});return ARSLAN_PURCHASE_SAFE_ORIGINAL_CLEAR_SURPLUS(snapshot,key);};
+
+// No permitir deshacer una compra extra si todavía está distribuida a locales.
+// Primero se corrige la distribución, y después se reduce la compra.
+const ARSLAN_PURCHASE_SAFE_ORIGINAL_REVERSAL_CHECK=checkManualPurchaseReversal;
+checkManualPurchaseReversal=function(snapshot,key,quantity){
+ const result=ARSLAN_PURCHASE_SAFE_ORIGINAL_REVERSAL_CHECK(snapshot,key,quantity);
+ const requested=qtyRequested(snapshot,key),allocated=fix(Object.values(arslanSurplusAllocation(snapshot,key)).reduce((sum,q)=>sum+Number(q||0),0));
+ const futureExtra=fix(Math.max(0,result.after-requested));
+ if(allocated>futureExtra+1e-8)
+  throw Error(`La compra extra tiene ${allocated} distribuidos por tienda y después de deshacer solo quedarían ${futureExtra}. Reduce primero «Compra de más · asignar por local».`);
+ return result;
+};
