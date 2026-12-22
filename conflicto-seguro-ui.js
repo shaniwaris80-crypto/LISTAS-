@@ -14,6 +14,16 @@ function arslanConflictSummary(snapshot){
   history:Array.isArray(data.history)?data.history.length:0
  };
 }
+function arslanConflictOperationalCount(summary){
+ return ['orders','allocations','manual','receipts','deliveries','sent']
+  .reduce((sum,key)=>sum+(Number(summary?.[key])||0),0);
+}
+function arslanConflictRecoveryMode(conflict=cloudEngine?.conflict){
+ const local=arslanConflictSummary(conflict?.local||state),remote=arslanConflictSummary(conflict?.remote?.data||{});
+ const localEmpty=arslanConflictOperationalCount(local)===0;
+ const remoteEmpty=arslanConflictOperationalCount(remote)===0;
+ return {local,remote,localEmpty,remoteEmpty,safeRemoteRecovery:localEmpty&&!remoteEmpty};
+}
 function arslanConflictColumn(title,summary,tone=''){
  return `<div class="card account-info"><div class="sectionline"><h2>${esc(title)}</h2>${pill(summary.day,tone)}</div>
   <div class="account-row"><span>Líneas de pedido</span><strong>${summary.orders}</strong></div>
@@ -27,13 +37,17 @@ function arslanConflictColumn(title,summary,tone=''){
 function arslanConflictPanel(){
  const conflict=cloudEngine?.conflict;
  if(!conflict)return '';
- const local=arslanConflictSummary(conflict.local||state),remote=arslanConflictSummary(conflict.remote?.data||{});
- return `<div class="card conflict-safe-panel"><div class="sectionline"><h2>Resolver conflicto sin perder datos</h2>${pill('EDICIÓN BLOQUEADA','err')}</div>
-  <div class="notice amber"><b>Hay dos copias de la misma jornada.</b> La aplicación no permitirá enviar proveedores, comprar ni repartir hasta resolverlo. Primero se descargará un paquete con ambas copias.</div>
-  <div class="account-cards conflict-comparison">${arslanConflictColumn('Este dispositivo',local,'warn')}${arslanConflictColumn('Firebase',remote,'ok')}</div>
-  <p class="subtle">«Combinar sin perder datos» solo une historiales añadidos y cambios independientes. Si ambos dispositivos tocaron el mismo producto o una jornada distinta, seguirá bloqueado para revisión manual.</p>
+ const mode=arslanConflictRecoveryMode(conflict),local=mode.local,remote=mode.remote;
+ const recovery=mode.safeRemoteRecovery?`<div class="notice green"><b>Este dispositivo está vacío y Firebase conserva la jornada.</b> La recuperación segura sustituye únicamente la copia vacía de este teléfono. No borra ni modifica Firebase.</div>
+  <div class="tools"><button type="button" class="btn dark" data-action="cloud-recover-remote-safe">Recuperar Firebase sin perder datos</button><button type="button" class="btn" data-action="cloud-backup-conflict">Descargar las dos copias</button></div>`:
+  `<div class="notice amber"><b>Hay dos copias de la misma jornada.</b> La aplicación no permitirá enviar proveedores, comprar ni repartir hasta resolverlo. Primero se descargará un paquete con ambas copias.</div>`;
+ const normalActions=mode.safeRemoteRecovery?'':`<p class="subtle">«Combinar sin perder datos» solo une historiales añadidos y cambios independientes. Si ambos dispositivos tocaron el mismo producto o una jornada distinta, seguirá bloqueado para revisión manual.</p>
   <div class="tools"><button type="button" class="btn dark" data-action="cloud-merge-safe">Combinar sin perder datos</button><button type="button" class="btn" data-action="cloud-backup-conflict">Descargar las dos copias</button></div>
-  <details class="home-tools conflict-advanced"><summary>Opciones avanzadas: sustituir una versión completa</summary><div class="notice red"><b>Utiliza estas opciones solo después de comparar las copias.</b> Una de las dos versiones quedará reemplazada.</div><div class="tools">${btn('cloud-use-remote','Usar únicamente Firebase','','small')}${btn('cloud-publish-local','Publicar únicamente este dispositivo','','small red')}</div></details>
+  <details class="home-tools conflict-advanced"><summary>Opciones avanzadas: sustituir una versión completa</summary><div class="notice red"><b>Utiliza estas opciones solo después de comparar las copias.</b> Una de las dos versiones quedará reemplazada.</div><div class="tools">${btn('cloud-use-remote','Usar únicamente Firebase','','small')}${btn('cloud-publish-local','Publicar únicamente este dispositivo','','small red')}</div></details>`;
+ return `<div class="card conflict-safe-panel"><div class="sectionline"><h2>Resolver conflicto sin perder datos</h2>${pill('EDICIÓN BLOQUEADA','err')}</div>
+  ${recovery}
+  <div class="account-cards conflict-comparison">${arslanConflictColumn('Este dispositivo',local,'warn')}${arslanConflictColumn('Firebase',remote,'ok')}</div>
+  ${normalActions}
  </div>`;
 }
 function arslanConflictDownloadBoth(){
@@ -71,8 +85,21 @@ handleAction=async function(action,key,target,dest){
   if(action==='cloud-backup-conflict'){
    arslanConflictDownloadBoth();toastMessage='Se ha descargado un paquete con la copia del dispositivo y la de Firebase';render();return;
   }
+  if(action==='cloud-recover-remote-safe'){
+   if(!cloudEngine?.conflict)throw Error('No hay conflicto pendiente');
+   const mode=arslanConflictRecoveryMode();
+   if(!mode.safeRemoteRecovery)throw Error('La recuperación directa solo está disponible cuando este dispositivo está vacío y Firebase conserva datos');
+   arslanConflictDownloadBoth();
+   await cloudEngine.useRemote();
+   toastMessage='Jornada recuperada desde Firebase. La copia vacía del dispositivo no se publicó.';
+   tab='cuenta';render();return;
+  }
+  if(action==='cloud-publish-local'&&arslanConflictRecoveryMode().safeRemoteRecovery)
+   throw Error('Operación bloqueada: este dispositivo está vacío y no puede sustituir la jornada guardada en Firebase');
   if(action==='cloud-merge-safe'){
    if(!cloudEngine?.conflict)throw Error('No hay conflicto pendiente');
+   if(arslanConflictRecoveryMode().safeRemoteRecovery)
+    throw Error('Este dispositivo está vacío. Utiliza «Recuperar Firebase sin perder datos»');
    arslanConflictDownloadBoth();
    const result=await cloudEngine.resolveConflictSafely();
    if(!result.ok){toastMessage='ERROR: '+(result.reason||'No se puede combinar automáticamente; conserva el paquete con ambas copias');render();return;}
