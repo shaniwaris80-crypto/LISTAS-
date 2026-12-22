@@ -1,0 +1,33 @@
+/* ARSLAN LISTAS NEXT · compras avanzadas */
+.purchase-progress-card{margin-bottom:16px;overflow:hidden}
+.purchase-progress-card .sectionline{align-items:flex-start}
+.purchase-progress-card h2{margin-bottom:3px}
+.purchase-progress-track{height:13px;border-radius:999px;background:#edf1ed;border:1px solid #dfe7df;overflow:hidden;margin:14px 0 10px}
+.purchase-progress-track>span{display:block;height:100%;border-radius:999px;background:#378a48;transition:width .18s ease}
+.purchase-progress-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:#667168}
+.purchase-progress-meta strong{color:#243028;font-size:13px}
+.availability-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:13px;padding:11px;border:1px solid #ead4a6;background:#fffaf0;border-radius:12px}
+.availability-actions>span{font-size:12px;font-weight:750;color:#6b5630;flex:1 1 155px}
+.purchase-unavailable{border-color:#e7c7c7;background:#fffafa}
+.purchase-unavailable .keynum{background:#fff0f0;color:#a52c32}
+.supplier-rejected{border-color:#efc9cc;background:#fff8f8}
+.surplus-card{margin-top:16px}
+.surplus-allocation{border:1px solid #dfe7df;border-radius:15px;padding:15px;margin-top:12px;background:#fbfdfb}
+.surplus-heading{display:flex;align-items:center;gap:12px;margin-bottom:13px}
+.surplus-heading>div:last-child{min-width:0}
+.surplus-heading strong{display:block;font-size:15px;color:#1f2922}
+.surplus-heading small{display:block;color:#6f7a72;margin-top:3px}
+.surplus-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.surplus-destination{border:1px solid #e1e8e2;border-radius:12px;padding:10px;background:#fff}
+.surplus-destination>span{display:block;font-size:11px;font-weight:850;color:#536057;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.surplus-destination .purchase-qty-controls{grid-template-columns:42px minmax(52px,1fr) 42px}
+.surplus-destination input{text-align:center;font-weight:850;min-width:0}
+@media(max-width:720px){
+ .purchase-progress-card{margin-left:0;margin-right:0}
+ .purchase-progress-track{height:15px}
+ .purchase-progress-meta{align-items:flex-start;flex-direction:column;gap:4px}
+ .availability-actions .btn{flex:1 1 145px;min-height:44px}
+ .surplus-grid{grid-template-columns:1fr}
+ .surplus-allocation{padding:13px}
+ .surplus-allocation>.tools .btn{flex:1 1 150px;min-height:44px}
+}
