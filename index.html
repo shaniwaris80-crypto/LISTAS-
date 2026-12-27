@@ -5896,11 +5896,23 @@ function proCaptureViewport(){
   }
  }
  const details=new Set([...main.querySelectorAll('details')].flatMap((el,i)=>el.open?[proDetailsIdentity(el,i)]:[]));
- return {top,left:window.scrollX,rows,details};
+ const search=document.getElementById('searchRows')||document.getElementById('pro-catalog-search');
+ const active=search&&document.activeElement===search;
+ return {top,left:window.scrollX,rows,details,search:search?{id:search.id,value:search.value,active,start:active?search.selectionStart:null,end:active?search.selectionEnd:null}:null};
 }
 function proRestoreViewport(view){
  if(!view)return;
  const main=document.querySelector('.shell main');if(!main)return;
+ if(view.search){
+  const search=document.getElementById(view.search.id);
+  if(search){
+   search.value=view.search.value;
+   const word=canonical(search.value);
+   const catalog=search.id==='pro-catalog-search';
+   for(const el of main.querySelectorAll(catalog?'.pro-catalog-row':'.searchable'))el.hidden=!canonical(catalog?el.dataset.catalog:el.dataset.search).includes(word);
+   if(view.search.active){try{search.focus({preventScroll:true});search.setSelectionRange(view.search.start,view.search.end);}catch{}}
+  }
+ }
  for(const [i,el] of [...main.querySelectorAll('details')].entries()){
   if(view.details.has(proDetailsIdentity(el,i)))el.open=true;
  }

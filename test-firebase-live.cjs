@@ -81,9 +81,16 @@ const timeout=(p,label,ms=45000)=>Promise.race([p,new Promise((_,reject)=>{let t
   assert.equal(finalDoc.data.delivery['TOMATE RAMA|BULTO@SP'],2);
   assert.equal(await worker.p.evaluate(()=>ARSLAN_FAST_DELIVERY.queue.length),0);
   await timeout(owner.p.evaluate(uid=>cloudAdapter.revokeMember(uid),worker.uid),'revoke');
-  // A separate fresh connection avoids accepting an SDK cached read after revocation.
-  const revoked=await timeout(worker.p.evaluate(async()=>{try{await cloudAdapter.update(state,cloudEngine.revision);return false;}catch(e){return /permission/i.test(e.code+' '+e.message);}}),'revoked write');
+  // A transaction can abort locally without contacting the server if a cached revision is stale.
+  // Prove the deployed security rule with a direct valid write to the synthetic document only.
+  const revoked=await timeout(worker.p.evaluate(async({ownerUid,doc})=>{
+   const {appSDK,dbSDK}=await arslanFastDeliverySDK();
+   const db=dbSDK.getDatabase(appSDK.getApp('arslan-listas-next'));
+   const ref=dbSDK.ref(db,'arslanListas/'+ARSLAN_FIREBASE_WORKSPACE+'/'+ownerUid+'/document');
+   try{await dbSDK.set(ref,{...doc,revision:doc.revision+1,data:{...doc.data,qaForbiddenWrite:true}});return false;}catch(e){return /permission/i.test(e.code+' '+e.message);}
+  },{ownerUid,doc:finalDoc}),'revoked write');
   assert.equal(revoked,true);
+  await worker.p.reload();await worker.p.waitForFunction(()=>cloudStatus==='permiso_denegado',null,{timeout:45000});
   console.log('PASS production Firebase: synthetic identities, owner/member rules, permission rejection, real RTDB CAS, simultaneous delivery, duplicate rejection, reconnect, reload and durable delivery queue after closing the page.');
  }finally{
   let cleanupOK=true;

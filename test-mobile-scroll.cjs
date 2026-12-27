@@ -29,6 +29,7 @@ const server=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'te
   const refresh=await p.evaluate(()=>scrollY);assert.ok(Math.abs(refresh-after.y)<=35,'remote-style render must not jump');
   const metrics=await p.evaluate(()=>({render:ARSLAN_PERF.lastRender.duration,rows:document.querySelectorAll('.purchase-item').length,overflow:document.documentElement.scrollWidth>innerWidth}));
   assert.equal(metrics.overflow,false);assert.ok(metrics.render<1000,'render budget 1000ms on shared runner');assert.ok(elapsed<2000,'click mutation budget 2s on shared runner');
+  await p.locator('#searchRows').fill('TOMATE');await p.evaluate(()=>render());assert.equal(await p.locator('#searchRows').inputValue(),'TOMATE');assert.equal(await p.locator('.purchase-item:not([hidden])').count(),await p.locator('.purchase-item[data-search*=TOMATE]').count());
   assert.deepEqual(errors,[]);
   console.log('PASS mobile scroll: '+JSON.stringify({engine:process.env.QA_ENGINE||'chromium',elapsedMs:elapsed,renderMs:Math.round(metrics.render),rows:metrics.rows,scrollDelta:Math.round(after.top-before.top)}));
  }finally{await browser.close();server.close();}
