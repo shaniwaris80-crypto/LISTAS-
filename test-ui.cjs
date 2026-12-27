@@ -1,9 +1,10 @@
 const fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert/strict');
-const {chromium}=require('playwright');
+const {chromium,webkit,devices}=require('playwright');
+const engine=process.env.QA_ENGINE==='webkit'?webkit:chromium;
 const source=fs.readFileSync(path.join(__dirname,'index.html'),'utf8').replace('const CLOUD_ENABLED=ARSLAN_CLOUD_ACTIVE;','const CLOUD_ENABLED=false;');
 const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(source);}else{res.writeHead(404);res.end();}});
-(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
- const context=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true});await context.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:')?route.continue():route.abort());
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await engine.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
+ const context=await browser.newContext({...devices[process.env.QA_ENGINE==='webkit'?'iPhone 13':'Pixel 7'],acceptDownloads:true});await context.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:')?route.continue():route.abort());
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.type()==='confirm'?d.accept():d.dismiss());
  const url='http://127.0.0.1:'+server.address().port+'/';
  try{await page.goto(url);await page.locator('.pro-dashboard').waitFor({timeout:5000});

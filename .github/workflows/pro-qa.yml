@@ -9,7 +9,11 @@ permissions:
 jobs:
   isolated:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,5 +23,24 @@ jobs:
       - run: git diff --exit-code -- index.html
       - run: node test-pro.cjs
       - run: npm install --no-save playwright@1.62.1
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node test-ui.cjs
+        env:
+          QA_ENGINE: ${{ matrix.browser }}
+      - run: node test-mobile-scroll.cjs
+        env:
+          QA_ENGINE: ${{ matrix.browser }}
+  live-firebase:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/arslan-pro-qa-20261227'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node test-firebase-live.cjs
+        env:
+          ARSLAN_LIVE_QA: '1'

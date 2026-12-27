@@ -436,7 +436,8 @@ handleAction=async function(action,key,target,dest){
   }
   if(['team-join','cloud-logout','clearday','newday'].includes(action)&&ARSLAN_FAST_DELIVERY.queue?.length)throw Error('Hay bajadas pendientes de confirmar. Reintenta la sincronización primero.');
   const undoable=['assign','unassign','destadd','quick-add-save','suggest','create','qty','editname','destqty'].includes(action)&&cloudCanEdit();
-  const before=undoable?structuredClone(state):null;
+  const canUndo=undoable&&Object.keys(state.delivery||{}).length===0&&Object.keys(state.load||{}).length===0&&state.manual.length===0&&state.allocations.every(a=>a.status==='draft'||a.status==='cancelled');
+  const before=canUndo?structuredClone(state):null;
   await proOldAction(action,key,target,dest);
   if(before&&before.day===state.day&&proUndoComparable(before)!==proUndoComparable(state)&&!toastMessage.startsWith('ERROR')){
    // Never snapshot-undo a change after final purchases, loads or deliveries.
@@ -451,8 +452,64 @@ function proPaintUndo(){
   const main=document.querySelector?.('.shell main');if(main&&document.createElement){const bar=document.createElement('div');bar.id='pro-undo-bar';bar.className='notice amber pro-undo-toast';bar.innerHTML='Última edición disponible para deshacer. '+btn('pro-undo','Deshacer','','small');main.prepend(bar);}
  }
 }
+// Keep the same visible row after local actions AND incoming remote updates.
+let proRenderedTab=null;
+function proViewIdentity(el){
+ if(!el)return '';
+ if(el.id)return 'id:'+el.id;
+ const d=el.dataset||{};
+ if(d.productKey)return 'product:'+d.productKey+'|'+(d.purchaseType||'');
+ if(d.deliveryKey)return 'delivery:'+d.deliveryKey+'|'+(d.deliveryDest||d.dest||'');
+ if(d.search)return 'search:'+d.search+'|'+(d.dest||'');
+ if(d.destination)return 'destination:'+d.destination;
+ if(d.provider)return 'provider:'+d.provider;
+ if(el.matches?.('.item')){const c=el.querySelector('[data-key][data-dest]');if(c)return 'line:'+c.dataset.key+'|'+c.dataset.dest;}
+ if(d.action&&d.key)return 'action:'+d.action+'|'+d.key+'|'+(d.dest||'');
+ return '';
+}
+const PRO_SCROLL_ROWS='[data-product-key],[data-delivery-key],.delivery-pending .item,.delivery-completed .item,[data-search],[data-destination],[data-provider]';
+function proDetailsIdentity(el,i){const parent=el.closest('[data-product-key],[data-provider],[data-destination],[data-search]');return proViewIdentity(el)||((parent?proViewIdentity(parent):String(i))+'|'+el.className);}
+function proCaptureViewport(){
+ if(typeof window==='undefined'||typeof document.elementsFromPoint!=='function'||proRenderedTab!==tab||tab==='global')return null;
+ const main=document.querySelector('.shell main');
+ if(!main)return null;
+ const top=window.scrollY;
+ const rows=[];
+ if(top>2){
+  // Sample visible rows only: avoid measuring the entire list on every touch.
+  for(const y of [125,210,320,430,540]){
+   if(y>=window.innerHeight-65)continue;
+   for(const hit of document.elementsFromPoint(Math.min(window.innerWidth-20,Math.round(window.innerWidth*.55)),y)){
+    const row=hit.closest?.('[data-product-key]')||hit.closest?.(PRO_SCROLL_ROWS);
+    const key=proViewIdentity(row);
+    if(key&&!rows.some(x=>x.key===key)){rows.push({key,top:row.getBoundingClientRect().top});break;}
+   }
+  }
+ }
+ const details=[...main.querySelectorAll('details')].map((el,i)=>({id:proDetailsIdentity(el,i),open:el.open})).filter(x=>x.open);
+ return {top,left:window.scrollX,rows,details};
+}
+function proRestoreViewport(view){
+ if(!view)return;
+ const main=document.querySelector('.shell main');if(!main)return;
+ for(const [i,el] of [...main.querySelectorAll('details')].entries()){
+  if(view.details.some(d=>d.id===(proDetailsIdentity(el,i))))el.open=true;
+ }
+ let top=view.top;
+ if(view.rows.length){
+  const pool=main.querySelectorAll(PRO_SCROLL_ROWS);
+  for(const saved of view.rows){
+   const el=[...pool].find(e=>proViewIdentity(e)===saved.key);
+   if(el&&el.getClientRects().length){top=window.scrollY+el.getBoundingClientRect().top-saved.top;break;}
+  }
+ }
+ // The browser safely clamps when the list shrinks at the very end.
+ window.scrollTo(view.left,Math.max(0,top));
+}
 const proOldRender=render;
-render=function(options={}){proOldRender(options);proPaintUndo();};
+render=function(options={}){
+ const view=proCaptureViewport();proOldRender(options);proPaintUndo();proRestoreViewport(view);proRenderedTab=tab;
+};
 document.addEventListener('change',e=>{
  const id=e.target?.id;
  if(id==='pro-price-product'){proPriceDefaults();return;}
@@ -511,7 +568,20 @@ arslanFastDeliverySave=function(){
  }catch(e){ARSLAN_FAST_DELIVERY.lastError='El almacenamiento del dispositivo está lleno. No cierres esta aplicación hasta confirmar el reparto.';}
 };
 const proOldBeginUser=beginCloudUser;
-beginCloudUser=async function(user){await proOldBeginUser(user);proLoadDurableQueue();if(ARSLAN_FAST_DELIVERY.queue.length)arslanFastDeliveryPaint();};
+beginCloudUser=async function(user){
+ await proOldBeginUser(user);
+ if(cloudUser&&cloudEngine?.revision!==null&&cloudEngine?.base){
+  try{
+   const marker=proBackupKey()+':upgrade-v1';
+   if(!localStorage.getItem(marker)){
+    // Confirmed remote document, not a local working copy. No Firebase writes.
+    const source=structuredClone(cloudEngine.base);
+    if(proAutoBackup(source,true))localStorage.setItem(marker,String(cloudEngine.revision));
+   }
+  }catch(e){cloudMessage+=' · Descarga una copia JSON: almacenamiento local insuficiente.';updateSyncDisplay();}
+ }
+ proLoadDurableQueue();if(ARSLAN_FAST_DELIVERY.queue.length)arslanFastDeliveryPaint();
+};
 if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('beforeunload',event=>{
  if(ARSLAN_FAST_DELIVERY.queue?.length||cloudEngine?.dirty){event.preventDefault();event.returnValue='';}
 });
