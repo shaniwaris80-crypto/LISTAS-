@@ -24,10 +24,12 @@ jobs:
       - run: node test-pro.cjs
       - run: npm install --no-save playwright@1.62.1
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+        id: browser_install
       - run: node test-ui.cjs
         env:
           QA_ENGINE: ${{ matrix.browser }}
       - run: node test-mobile-scroll.cjs
+        if: always() && steps.browser_install.outcome == 'success'
         env:
           QA_ENGINE: ${{ matrix.browser }}
   live-firebase:

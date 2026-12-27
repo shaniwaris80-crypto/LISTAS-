@@ -67,11 +67,24 @@ const timeout=(p,label,ms=45000)=>Promise.race([p,new Promise((_,reject)=>{let t
   await Promise.all([status(owner.p,4),status(worker.p,4)]);
   assert.equal(await owner.p.evaluate(()=>state.qaOfflineMarker),'retained');
   await worker.p.reload();await status(worker.p,4);assert.equal(await worker.p.evaluate(()=>state.qaOfflineMarker),'retained');
+  // Real queued delivery survives closing the page completely (sessionStorage is gone).
+  const queueSaved=await worker.p.evaluate(async()=>{
+   accessUnlocked=true;tab='reparto';selectedDeliveryDest='SP';render();
+   const {appSDK,dbSDK}=await arslanFastDeliverySDK();dbSDK.goOffline(dbSDK.getDatabase(appSDK.getApp('arslan-listas-next')));
+   arslanFastDeliveryEnqueue('ajustar','TOMATE RAMA|BULTO','SP',1);
+   return ARSLAN_FAST_DELIVERY.queue.length===1&&!!localStorage.getItem(proQueuePrefix()+ARSLAN_FAST_DELIVERY.queue[0].id);
+  });
+  assert.equal(queueSaved,true);
+  await worker.p.close();worker.p=await worker.c.newPage();await worker.p.goto(url);
+  await Promise.all([status(owner.p,5),status(worker.p,5)]);
+  const finalDoc=await owner.p.evaluate(()=>cloudAdapter.read());
+  assert.equal(finalDoc.data.delivery['TOMATE RAMA|BULTO@SP'],2);
+  assert.equal(await worker.p.evaluate(()=>ARSLAN_FAST_DELIVERY.queue.length),0);
   await timeout(owner.p.evaluate(uid=>cloudAdapter.revokeMember(uid),worker.uid),'revoke');
   // A separate fresh connection avoids accepting an SDK cached read after revocation.
   const revoked=await timeout(worker.p.evaluate(async()=>{try{await cloudAdapter.update(state,cloudEngine.revision);return false;}catch(e){return /permission/i.test(e.code+' '+e.message);}}),'revoked write');
   assert.equal(revoked,true);
-  console.log('PASS production Firebase: synthetic identities, owner/member rules, permission rejection, real RTDB CAS, simultaneous delivery, duplicate rejection, reconnect and reload.');
+  console.log('PASS production Firebase: synthetic identities, owner/member rules, permission rejection, real RTDB CAS, simultaneous delivery, duplicate rejection, reconnect, reload and durable delivery queue after closing the page.');
  }finally{
   let cleanupOK=true;
   for(const rec of accounts.reverse()){

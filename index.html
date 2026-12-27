@@ -1112,6 +1112,14 @@ html{scroll-behavior:auto!important}
    with browser scroll anchoring during DOM replacement. */
 .shell main{overflow-anchor:none}
 @supports (-webkit-touch-callout:none){.shell main input,.shell main textarea,.shell main select{font-size:16px}}
+/* Interactive rows have variable heights (expanded quantities, warnings).
+   Reserve their real height to avoid jumps when a row is rebuilt. The fast
+   delivery painter still updates individual rows without rebuilding them. */
+.purchases-list>.items>.item,.purchase-completed .item,
+.delivery-ready>.items>.item,.delivery-unready>.items>.item{
+ content-visibility:visible;
+ contain-intrinsic-size:none;
+}
 </style></head><body><div id="app"></div><script>// ARSLAN LISTAS — motor de pedidos, proveedores, compras y reparto para uso diario.
 const STORE_ORDER=['SP','SL','ST'];
 const DESTINATIONS=[
@@ -5885,14 +5893,14 @@ function proCaptureViewport(){
    }
   }
  }
- const details=[...main.querySelectorAll('details')].map((el,i)=>({id:proDetailsIdentity(el,i),open:el.open})).filter(x=>x.open);
+ const details=new Set([...main.querySelectorAll('details')].flatMap((el,i)=>el.open?[proDetailsIdentity(el,i)]:[]));
  return {top,left:window.scrollX,rows,details};
 }
 function proRestoreViewport(view){
  if(!view)return;
  const main=document.querySelector('.shell main');if(!main)return;
  for(const [i,el] of [...main.querySelectorAll('details')].entries()){
-  if(view.details.some(d=>d.id===(proDetailsIdentity(el,i))))el.open=true;
+  if(view.details.has(proDetailsIdentity(el,i)))el.open=true;
  }
  let top=view.top;
  if(view.rows.length){

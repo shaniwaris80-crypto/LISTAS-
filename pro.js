@@ -486,14 +486,14 @@ function proCaptureViewport(){
    }
   }
  }
- const details=[...main.querySelectorAll('details')].map((el,i)=>({id:proDetailsIdentity(el,i),open:el.open})).filter(x=>x.open);
+ const details=new Set([...main.querySelectorAll('details')].flatMap((el,i)=>el.open?[proDetailsIdentity(el,i)]:[]));
  return {top,left:window.scrollX,rows,details};
 }
 function proRestoreViewport(view){
  if(!view)return;
  const main=document.querySelector('.shell main');if(!main)return;
  for(const [i,el] of [...main.querySelectorAll('details')].entries()){
-  if(view.details.some(d=>d.id===(proDetailsIdentity(el,i))))el.open=true;
+  if(view.details.has(proDetailsIdentity(el,i)))el.open=true;
  }
  let top=view.top;
  if(view.rows.length){
