@@ -137,7 +137,8 @@ const edits=[
   [
     "\nif(typeof render==='function'&&tab==='compras')render();\n</script></body></html>",
     "\nif(typeof render==='function'&&tab==='compras')render();\n\n</script></body></html>"
-  ]
+  ],
+  ["  action:entry.action,key:entry.key,dest:entry.dest,quantity:entry.quantity,", "  action:entry.action,key:entry.key,dest:entry.dest,quantity:entry.quantity,operationId:entry.id,"]
 ];
 export function applyProPatch(html){
  for(const [before,after] of edits){if(html.split(before).length!==2)throw new Error('Legacy PRO patch anchor changed; review build: '+before.slice(0,90));html=html.replace(before,after);}

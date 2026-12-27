@@ -239,8 +239,9 @@ function proPriceDefaults(){
 }
 
 // History, analytics, backup and audit. New fields live alongside the old schema.
-function proLog(s,action,detail){
+function proLog(s,action,detail,operationId=null){
  const event={id:id('evt'),at:new Date().toISOString(),day:s.day,action:String(action),detail:String(detail||'').slice(0,240),actor:cloudUser?.email||cloudUser?.id||'local'};
+ if(operationId)event.operationId=String(operationId);
  s.proAudit=[...(Array.isArray(s.proAudit)?s.proAudit:[]),event];
 }
 const proOldCommit=commit;
@@ -250,8 +251,9 @@ commit=function(message='Cambios guardados'){
 };
 const proOldDeliveryMutation=applyDeliveryMutation;
 applyDeliveryMutation=function(s,operation){
+ if(operation.operationId&&Array.isArray(s.proAudit)&&s.proAudit.some(e=>e.operationId===operation.operationId))return {changed:false,code:'YA_CONFIRMADO'};
  const result=proOldDeliveryMutation(s,operation);
- if(result.changed)proLog(s,'REPARTO',operation.action+' '+operation.key+' '+operation.dest+' · '+result.cantidad);
+ if(result.changed)proLog(s,'REPARTO',operation.action+' '+operation.key+' '+operation.dest+' · '+result.cantidad,operation.operationId);
  return result;
 };
 const proOldDemandMutation=adjustDestinationDemand;

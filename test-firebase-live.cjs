@@ -76,7 +76,7 @@ const timeout=(p,label,ms=45000)=>Promise.race([p,new Promise((_,reject)=>{let t
   });
   assert.equal(queueSaved,true);
   await worker.p.close();worker.p=await worker.c.newPage();await worker.p.goto(url);
-  await Promise.all([status(owner.p,5),status(worker.p,5)]);
+  await Promise.all([owner.p.waitForFunction(()=>state.delivery['TOMATE RAMA|BULTO@SP']===2,null,{timeout:45000}),worker.p.waitForFunction(()=>state.delivery['TOMATE RAMA|BULTO@SP']===2&&ARSLAN_FAST_DELIVERY.queue.length===0,null,{timeout:45000})]).catch(async e=>{console.log('Queue diagnostics',await worker.p.evaluate(()=>({status:cloudStatus,revision:cloudEngine?.revision,queue:ARSLAN_FAST_DELIVERY.queue.map(x=>({status:x.status,expected:x.expectedDelivered})),error:ARSLAN_FAST_DELIVERY.lastError,delivered:state.delivery['TOMATE RAMA|BULTO@SP']})));throw e;});
   const finalDoc=await owner.p.evaluate(()=>cloudAdapter.read());
   assert.equal(finalDoc.data.delivery['TOMATE RAMA|BULTO@SP'],2);
   assert.equal(await worker.p.evaluate(()=>ARSLAN_FAST_DELIVERY.queue.length),0);
@@ -109,4 +109,4 @@ const timeout=(p,label,ms=45000)=>Promise.race([p,new Promise((_,reject)=>{let t
   await browser.close();server.close();
   if(!cleanupOK)throw Error('Isolated QA cleanup incomplete');
  }
-})().catch(e=>{console.error('LIVE QA FAILED:',e.message);server.close();process.exitCode=1;});
+})().catch(e=>{console.error('LIVE QA FAILED:',e.stack||e.message);server.close();process.exitCode=1;});
