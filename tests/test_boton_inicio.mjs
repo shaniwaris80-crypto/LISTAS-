@@ -45,7 +45,9 @@ for(const k of ['delivery','load','riderAssignments'])assert.deepEqual(after[k],
 for(const k of ['catalog','destinations','aliases','riders'])assert.deepEqual(after[k],before[k],`Conserva ${k}`);
 assert.equal(after.history.length,before.history.length+1,'Archiva anterior');
 assert.equal(after.history.at(-1).orders.length,91,'Historial conserva los pedidos');
-assert.equal(stored.size,1, 'La jornada de ejemplo queda en una única clave local de QA');
+assert.ok(stored.has('arslan_listas_reparto_seguro_v5_local_only'), 'Se conserva la clave de jornada original');
+const auto=JSON.parse(stored.get('arslan_listas_reparto_seguro_v5_local_only:pro:auto:local:local'));
+assert.equal(auto[0].data.history.at(-1).orders.length,91,'Copia PRO adicional contiene la jornada archivada');
 assert.match(html.innerHTML,/Día limpiado y archivado/);
 assert.equal(downloaded.length,1,'Antes de limpiar se descarga una copia');
 assert.match(downloaded[0],/ANTES_LIMPIAR/);
