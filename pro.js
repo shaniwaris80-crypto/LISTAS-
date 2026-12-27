@@ -407,7 +407,7 @@ handleAction=async function(action,key,target,dest){
    const before=structuredClone(state);
    if(proPreview.replace&&!confirm('¿Sustituir las listas incluidas, sin compras o reparto iniciados?'))return;
    const result=importBlocks(state,raw,{replace:proPreview.replace});
-   proPreview=null;const paste=document.getElementById('paste');if(paste)paste.value='';commit('Importadas '+result.imported+' líneas');proUndo={before,after:proUndoComparable(state),day:state.day,scope:proBackupKey()};render();return;
+   proPreview=null;const paste=document.getElementById('paste');if(paste)paste.value='';commit('Importadas '+result.imported+' líneas');proUndo={before,after:proUndoComparable(state),day:state.day,scope:proBackupKey()};proPaintUndo();return;
   }
   if(action==='pro-supplier-add'){const value=prompt('Nombre del proveedor (reutiliza un nombre existente para reactivarlo):');if(value===null)return;const p=proChangeSupplier(state,value);commit('Proveedor activado: '+p);return;}
   if(action==='pro-supplier-hide'){if(!confirm('¿Archivar '+key+'? Su historial permanece.'))return;proChangeSupplier(state,key,true);if(supplier===key)supplier=proSuppliers(state).find(p=>p!=='COMPRA EXTERNA')||'ESMO';commit('Proveedor archivado: '+key);return;}
@@ -441,18 +441,18 @@ handleAction=async function(action,key,target,dest){
   if(before&&before.day===state.day&&proUndoComparable(before)!==proUndoComparable(state)&&!toastMessage.startsWith('ERROR')){
    // Never snapshot-undo a change after final purchases, loads or deliveries.
    const safe=Object.keys(before.delivery||{}).length===0&&Object.keys(before.load||{}).length===0&&before.manual.length===0&&before.allocations.every(a=>a.status==='draft'||a.status==='cancelled');
-   if(safe){proUndo={before,after:proUndoComparable(state),day:state.day,scope:proBackupKey()};render();}
+   if(safe){proUndo={before,after:proUndoComparable(state),day:state.day,scope:proBackupKey()};proPaintUndo();}
   }
  }catch(e){toastMessage='ERROR: '+(e?.message||String(e));render();}
 };
-const proOldRender=render;
-render=function(options={}){
- proOldRender(options);
+function proPaintUndo(){
  const undo=document.getElementById?.('pro-undo-bar');if(undo)undo.remove?.();
  if(proUndo&&proUndo.scope===proBackupKey()&&proUndo.day===state.day&&cloudCanEdit()&&proUndo.after===proUndoComparable(state)){
-  const main=document.querySelector?.('.shell main');if(main&&document.createElement){const bar=document.createElement('div');bar.id='pro-undo-bar';bar.className='notice amber';bar.innerHTML='Última edición disponible para deshacer. '+btn('pro-undo','Deshacer','','small');main.prepend(bar);}
+  const main=document.querySelector?.('.shell main');if(main&&document.createElement){const bar=document.createElement('div');bar.id='pro-undo-bar';bar.className='notice amber pro-undo-toast';bar.innerHTML='Última edición disponible para deshacer. '+btn('pro-undo','Deshacer','','small');main.prepend(bar);}
  }
-};
+}
+const proOldRender=render;
+render=function(options={}){proOldRender(options);proPaintUndo();};
 document.addEventListener('change',e=>{
  const id=e.target?.id;
  if(id==='pro-price-product'){proPriceDefaults();return;}
