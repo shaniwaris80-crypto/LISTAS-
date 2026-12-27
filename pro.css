@@ -2,13 +2,13 @@
 .pro-undo-toast{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
 /* Explicit viewport preservation handles content changes instead of competing
    with browser scroll anchoring during DOM replacement. */
-.shell main{overflow-anchor:none}
+.shell main:not(:has(.assign-panel)){overflow-anchor:none}
 @supports (-webkit-touch-callout:none){.shell main input,.shell main textarea,.shell main select{font-size:16px}}
 /* Interactive rows have variable heights (expanded quantities, warnings).
    Reserve their real height to avoid jumps when a row is rebuilt. The fast
    delivery painter still updates individual rows without rebuilding them. */
 .purchases-list>.items>.item,.purchase-completed .item,
-.delivery-ready>.items>.item,.delivery-unready>.items>.item{
+.delivery-ready>.items>.item,.delivery-unready>.items>.item,.provider-grid>.provider-card{
  content-visibility:visible;
  contain-intrinsic-size:none;
 }

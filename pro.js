@@ -522,7 +522,9 @@ function proRestoreViewport(view){
 }
 const proOldRender=render;
 render=function(options={}){
- const view=proCaptureViewport();proOldRender(options);proPaintUndo();proRestoreViewport(view);proRenderedTab=tab;
+ const provider=proRenderedTab===tab&&tab==='global'?captureProviderViewport(Boolean(options?.resetProviderScroll)):null;
+ const view=proCaptureViewport();proOldRender(options);proPaintUndo();proRestoreViewport(view);
+ if(provider)restoreProviderViewport(provider);proRenderedTab=tab;
 };
 document.addEventListener('change',e=>{
  const id=e.target?.id;
