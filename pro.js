@@ -447,7 +447,7 @@ handleAction=async function(action,key,target,dest){
 };
 function proPaintUndo(){
  const undo=document.getElementById?.('pro-undo-bar');if(undo)undo.remove?.();
- if(proUndo&&proUndo.scope===proBackupKey()&&proUndo.day===state.day&&cloudCanEdit()&&proUndo.after===proUndoComparable(state)){
+ if(['inicio','mas'].includes(tab)&&proUndo&&proUndo.scope===proBackupKey()&&proUndo.day===state.day&&cloudCanEdit()&&proUndo.after===proUndoComparable(state)){
   const main=document.querySelector?.('.shell main');if(main&&document.createElement){const bar=document.createElement('div');bar.id='pro-undo-bar';bar.className='notice amber pro-undo-toast';bar.innerHTML='Última edición disponible para deshacer. '+btn('pro-undo','Deshacer','','small');main.prepend(bar);}
  }
 }
