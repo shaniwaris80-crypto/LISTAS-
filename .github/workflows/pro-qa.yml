@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: ['arslan-pro-qa-20261227']
+    branches: ['arslan-concurrent-qa-20261228']
 permissions:
   contents: read
 jobs:
@@ -33,7 +33,7 @@ jobs:
         env:
           QA_ENGINE: ${{ matrix.browser }}
   live-firebase:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/arslan-pro-qa-20261227'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/arslan-concurrent-qa-20261228'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
