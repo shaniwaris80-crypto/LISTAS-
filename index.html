@@ -5161,7 +5161,8 @@ function arslanConflictDownloadBoth(){
   labels:{device:'ARSLAN_CONFLICTO_DISPOSITIVO',firebase:'ARSLAN_CONFLICTO_FIREBASE'},
   device:{day:(conflict.local||state)?.day||state.day,data:conflict.local||state},
   firebase:{revision:conflict.remote?.revision??null,day:conflict.remote?.data?.day||state.day,data:conflict.remote?.data||{}},
-  note:'Este archivo conserva las dos versiones. No se restaura automáticamente.'
+  base:conflict.base||null,
+  note:'Este archivo conserva las dos versiones y, cuando existe, su base común. No se restaura automáticamente.'
  };
  download(`ARSLAN_CONFLICTO_DOS_COPIAS_${state.day}_${stamp}.json`,JSON.stringify(payload,null,2),'application/json');
 }
@@ -5951,7 +5952,7 @@ if(typeof render==='function')render();
 const proOldMerge=mergeStates;
 mergeStates=function(base,local,remote){
  if(base?.day!==local?.day||base?.day!==remote?.day)return proOldMerge(base,local,remote);
- const fields=['proImports','proAudit','proPrices'],B={...base},L={...local},R={...remote},extra={};
+ const fields=['proImports','proAudit','proPrices','proAssignmentReviews'],B={...base},L={...local},R={...remote},extra={};
  for(const field of fields){
   const b=Array.isArray(B[field])?B[field]:[],l=Array.isArray(L[field])?L[field]:[],r=Array.isArray(R[field])?R[field]:[];
   if(!arslanConflictAppendOnly(b,l)||!arslanConflictAppendOnly(b,r))return proOldMerge(base,local,remote);
@@ -6009,4 +6010,128 @@ if(typeof window!=='undefined'&&typeof window.addEventListener==='function')wind
  if(ARSLAN_FAST_DELIVERY.queue?.length||cloudEngine?.dirty){event.preventDefault();event.returnValue='';}
 });
 
+
+// Concurrent supplier drafts: reconcile intentions per product, never sum
+// competing drafts. Confirmed purchases/sends remain subject to strict CAS.
+function proDraftGroup(s,key){return (s.allocations||[]).filter(a=>a.status==='draft'&&normalizedProductKey(s,a.key)===key);}
+function proGroupStable(rows){return [...rows].sort((a,b)=>String(a.id).localeCompare(String(b.id)));}
+function proDraftSignature(rows){
+ const sums={};for(const a of rows){const p=a.supplier;sums[p]=fix((sums[p]||0)+Number(a.q||0));}
+ return Object.entries(sums).sort(([a],[b])=>a.localeCompare(b));
+}
+function proReviewEvents(s){return Array.isArray(s.proAssignmentReviews)?s.proAssignmentReviews:[];}
+function proOpenAssignmentReviews(s){
+ const events=proReviewEvents(s),closed=new Set(events.filter(e=>e.type==='resolved').map(e=>e.reviewId));
+ return events.filter(e=>e.type==='review'&&e.day===s.day&&!closed.has(e.id));
+}
+function proDraftDisputed(s,key){return proOpenAssignmentReviews(s).some(e=>sameProductKey(s,e.key,key));}
+function proDraftFits(s,key,rows){
+ const r=totals(s).find(r=>sameProductKey(s,r.key,key));
+ if(!rows.length)return true;
+ if(!r||r.unresolved||arslanPurchaseAvailability(s,key))return false;
+ const other=(s.allocations||[]).filter(a=>a.status==='sent'&&sameProductKey(s,a.key,key)).reduce((n,a)=>n+proSentCovered(s,a),0);
+ const bought=productStatus(s,key).manuallyBought;
+ return rows.every(a=>a.status==='draft'&&Number.isFinite(a.q)&&a.q>0&&proSuppliers(s).includes(a.supplier))&&rows.reduce((n,a)=>n+a.q,0)<=r.total-other-bought+1e-8;
+}
+function proDraftReview(s,key,baseRows,localRows,remoteRows,activeRows){
+ const fingerprint=JSON.stringify([s.day,key,...[baseRows,localRows,remoteRows].map(rows=>proGroupStable(rows).map(a=>[a.id,a.supplier,a.q]))]);
+ if(proReviewEvents(s).some(e=>e.fingerprint===fingerprint))return;
+ const event={id:id('assignment_review'),type:'review',day:s.day,key,fingerprint,at:new Date().toISOString()};
+ if(baseRows.length)event.base=clone(baseRows);if(localRows.length)event.local=clone(localRows);
+ if(remoteRows.length)event.remote=clone(remoteRows);if(activeRows.length)event.active=clone(activeRows);
+ s.proAssignmentReviews=[...proReviewEvents(s),event];
+}
+const proStrictDraftMerge=mergeStates;
+mergeStates=function(base,local,remote){
+ if(!base||!local||!remote||base.day!==local.day||base.day!==remote.day)return proStrictDraftMerge(base,local,remote);
+ // A catalog/alias edit can change the identity of allocation keys. Do not
+ // reconcile such snapshots under different identity vocabularies.
+ if(!same(base.aliases,local.aliases)||!same(base.aliases,remote.aliases)||!same(base.catalog,local.catalog)||!same(base.catalog,remote.catalog))return proStrictDraftMerge(base,local,remote);
+ const keys=new Set([...base.allocations,...local.allocations,...remote.allocations].filter(a=>a.status==='draft').map(a=>normalizedProductKey(base,a.key)));
+ const groups=[];
+ for(const key of keys){
+  const b=proDraftGroup(base,key),l=proDraftGroup(local,key),r=proDraftGroup(remote,key);
+  const lc=!same(proGroupStable(b),proGroupStable(l)),rc=!same(proGroupStable(b),proGroupStable(r));
+  if(!lc&&!rc)continue;
+  const nonDraft=s=>proGroupStable((s.allocations||[]).filter(a=>a.status!=='draft'&&normalizedProductKey(s,a.key)===key));
+  // A send, rejection or receipt-sensitive transition must not be reinterpreted
+  // as a mere draft change.
+  if(!same(nonDraft(base),nonDraft(local))||!same(nonDraft(base),nonDraft(remote)))continue;
+  groups.push({key,b,l,r,lc,rc});
+ }
+ if(!groups.length)return proStrictDraftMerge(base,local,remote);
+ const affected=new Set(groups.map(g=>g.key));
+ const masked=s=>({...s,allocations:(s.allocations||[]).filter(a=>a.status!=='draft'||!affected.has(normalizedProductKey(s,a.key))),proAssignmentReviews:undefined});
+ // Review events are append-only and use immutable snapshots; remove the
+ // optional field before legacy merging (RTDB omits empty collections).
+ const events=[base,local,remote].map(proReviewEvents);
+ if(!arslanConflictAppendOnly(events[0],events[1])||!arslanConflictAppendOnly(events[0],events[2]))return proStrictDraftMerge(base,local,remote);
+ const merged=proStrictDraftMerge(masked(base),masked(local),masked(remote));
+ if(!merged.ok)return merged;
+ const out=merged.value;delete out.proAssignmentReviews;
+ const reviewLog=arslanConflictUniqueHistory(...events);
+ if(reviewLog.length)out.proAssignmentReviews=reviewLog;
+ for(const g of groups){
+  let selected=g.lc?g.l:g.r;
+  const divergent=g.lc&&g.rc&&!same(proDraftSignature(g.l),proDraftSignature(g.r));
+  if(g.lc&&g.rc)selected=g.r;
+  const valid=proDraftFits(out,g.key,selected);
+  if(!valid)selected=proDraftFits(out,g.key,g.r)?g.r:[];
+  out.allocations.push(...clone(selected));
+  if(divergent||!valid)proDraftReview(out,g.key,g.b,g.l,g.r,selected);
+ }
+ return merged;
+};
+// For merges where no draft changed, the existing metadata merge understands
+// the append-only review log as well.
+function proReviewDescribe(rows){return rows?.length?rows.map(a=>esc(a.q)+' · '+esc(a.supplier)).join(' / '):'Sin asignar';}
+function proAssignmentReviewPanel(){
+ const rows=proOpenAssignmentReviews(state);if(!rows.length)return '';
+ return '<div class="card"><h2>Asignaciones simultáneas · '+rows.length+' por revisar</h2><p class="subtle">Los demás productos siguen disponibles. Las líneas en revisión no se incluyen en pedidos para evitar duplicados.</p>'+rows.map(e=>'<div class="item"><div class="grow"><b>'+esc(e.key.split('|')[0])+'</b><p>Asignación actual: '+proReviewDescribe(proDraftGroup(state,e.key))+'</p><p>Alternativa del dispositivo: '+proReviewDescribe(e.local)+'</p><p>Alternativa de Firebase: '+proReviewDescribe(e.remote)+'</p><div class="tools">'+btn('pro-assignment-resolve','Mantener actual',e.id,'small dark')+btn('pro-assignment-local','Aplicar alternativa del dispositivo',e.id,'small')+'</div></div></div>').join('')+'</div>';
+}
+const proConcurrentGlobal=globalView;
+globalView=function(){return proAssignmentReviewPanel()+proConcurrentGlobal();};
+const proConcurrentHome=home;
+home=function(){const count=proOpenAssignmentReviews(state).length;return (count?'<div class="notice amber">'+count+' asignaciones requieren revisión. '+btn('goto','Revisar proveedores','global','small dark')+'</div>':'')+proConcurrentHome();};
+const proConcurrentSupplierLines=supplierLines;
+supplierLines=function(s,p,includeSent=true){
+ const rows=proConcurrentSupplierLines(s,p,includeSent);
+ return includeSent?rows:rows.filter(a=>!proDraftDisputed(s,a.key));
+};
+supplierTXT=function(s,p){return combinedSupplierTXT(supplierLines(s,p,true).filter(a=>a.status!=='draft'||!proDraftDisputed(s,a.key)),s);};
+const proConcurrentMarkSent=markSupplierSent;
+markSupplierSent=function(s,p){
+ const withheld=(s.allocations||[]).filter(a=>a.supplier===p&&a.status==='draft'&&proDraftDisputed(s,a.key));
+ if(!withheld.length)return proConcurrentMarkSent(s,p);
+ const old=s.allocations,ids=new Set(withheld.map(a=>a.id));
+ s.allocations=old.filter(a=>!ids.has(a.id));
+ try{return proConcurrentMarkSent(s,p);}finally{s.allocations=old;}
+};
+function proResolveAssignment(s,reviewId,useLocal){
+ const review=proOpenAssignmentReviews(s).find(e=>e.id===reviewId);if(!review)throw Error('Esta revisión ya fue resuelta en otro dispositivo.');
+ if(useLocal){
+  const current=proDraftGroup(s,review.key);
+  if(!same(proDraftSignature(current),proDraftSignature(review.active||[])))throw Error('La asignación actual ha cambiado. Revisa antes de elegir otra.');
+  const alternative=clone(review.local||[]);
+  if(!proDraftFits(s,review.key,alternative))throw Error('La alternativa ya no cabe en el pedido o se ha comprado/enviado. No se modificó nada.');
+  s.allocations=s.allocations.filter(a=>a.status!=='draft'||!sameProductKey(s,a.key,review.key)).concat(alternative);
+ }
+ s.proAssignmentReviews=[...proReviewEvents(s),{id:id('assignment_resolution'),type:'resolved',day:s.day,reviewId,choice:useLocal?'device':'current',at:new Date().toISOString()}];
+}
+const proConcurrentAction=handleAction;
+handleAction=async function(action,key,target,dest){
+ try{
+  if(action==='pro-assignment-resolve'||action==='pro-assignment-local'){
+   if(!cloudCanEdit())throw Error('Espera a que la nube esté disponible.');
+   proResolveAssignment(state,key,action==='pro-assignment-local');commit('Asignación revisada; no se ha duplicado el pedido');return;
+  }
+  if(['sent','whatsapp','copy','copyall','provdownload','provdownloadall'].includes(action)&&CLOUD_ENABLED&&cloudEngine?.conflict)throw Error('Resuelve primero la sincronización. No envíes una copia que podría estar desactualizada.');
+  return await proConcurrentAction(action,key,target,dest);
+ }catch(e){toastMessage='ERROR: '+(e?.message||String(e));render();}
+};
+const proReviewNewDay=newDay;
+newDay=function(s,newDate){
+ if(proOpenAssignmentReviews(s).length)throw Error('Antes de limpiar la jornada, resuelve las asignaciones pendientes de revisar. Se conservan las dos propuestas.');
+ return proReviewNewDay(s,newDate);
+};
 </script></body></html>

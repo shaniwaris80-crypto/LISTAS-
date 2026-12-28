@@ -58,7 +58,8 @@ function arslanConflictDownloadBoth(){
   labels:{device:'ARSLAN_CONFLICTO_DISPOSITIVO',firebase:'ARSLAN_CONFLICTO_FIREBASE'},
   device:{day:(conflict.local||state)?.day||state.day,data:conflict.local||state},
   firebase:{revision:conflict.remote?.revision??null,day:conflict.remote?.data?.day||state.day,data:conflict.remote?.data||{}},
-  note:'Este archivo conserva las dos versiones. No se restaura automáticamente.'
+  base:conflict.base||null,
+  note:'Este archivo conserva las dos versiones y, cuando existe, su base común. No se restaura automáticamente.'
  };
  download(`ARSLAN_CONFLICTO_DOS_COPIAS_${state.day}_${stamp}.json`,JSON.stringify(payload,null,2),'application/json');
 }

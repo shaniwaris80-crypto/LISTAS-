@@ -80,6 +80,27 @@ const timeout=(p,label,ms=45000)=>Promise.race([p,new Promise((_,reject)=>{let t
   const finalDoc=await owner.p.evaluate(()=>cloudAdapter.read());
   assert.equal(finalDoc.data.delivery['TOMATE RAMA|BULTO@SP'],2);
   assert.equal(await worker.p.evaluate(()=>ARSLAN_FAST_DELIVERY.queue.length),0);
+  // Same baseline, two separate browser contexts, concurrent supplier drafts.
+  await owner.p.evaluate(async()=>{
+   accessUnlocked=true;importBlocks(state,'PEDIDO SP\n3 MANGO\n2 PEPINO\n1 PINA\n4 ZANAHORIA');
+   cloudEngine.keepLocal(state);await cloudEngine.flush();
+  });
+  await Promise.all([owner.p.waitForFunction(()=>state.orders.length===7&&cloudStatus==='sincronizado'),worker.p.waitForFunction(()=>state.orders.length===7&&cloudStatus==='sincronizado')]);
+  const prepare=(p,choices)=>p.evaluate(choices=>{
+   accessUnlocked=true;for(const [product,provider] of choices){const row=totals(state).find(r=>r.product===product);if(!row)throw Error('Missing fixture product');quickAssign(state,row.key,provider);}
+   proLog(state,'QA','Concurrent assignment');cloudEngine.keepLocal(state);clearTimeout(cloudEngine.timer);
+  },choices);
+  await Promise.all([prepare(owner.p,[['MANGO','ESMO'],['PEPINO','ESMO'],['PINA','MONTENEGRO']]),prepare(worker.p,[['MANGO','ESMO'],['PEPINO','MONTENEGRO'],['ZANAHORIA','MONTENEGRO']])]);
+  await Promise.all([owner.p.evaluate(()=>cloudEngine.flush()),worker.p.evaluate(()=>cloudEngine.flush())]);
+  const converged=()=>cloudStatus==='sincronizado'&&state.allocations.length===4&&proOpenAssignmentReviews(state).length===1;
+  await Promise.all([owner.p.waitForFunction(converged,null,{timeout:45000}),worker.p.waitForFunction(converged,null,{timeout:45000})]);
+  const negotiated=await owner.p.evaluate(()=>({mango:supplierDraftTXT(state,'ESMO'),monty:supplierDraftTXT(state,'MONTENEGRO'),review:proOpenAssignmentReviews(state)[0],total:state.allocations.filter(a=>a.key==='MANGO|BULTO').reduce((n,a)=>n+a.q,0)}));
+  assert.equal(negotiated.total,3);assert.match(negotiated.mango,/3MANGO/);assert.doesNotMatch(negotiated.mango,/PEPINO/);assert.doesNotMatch(negotiated.monty,/PEPINO/);
+  assert.match(negotiated.monty,/1PINA/);assert.match(negotiated.monty,/4ZANAHORIA/);
+  await owner.p.evaluate(async()=>{proResolveAssignment(state,proOpenAssignmentReviews(state)[0].id,true);cloudEngine.keepLocal(state);await cloudEngine.flush();});
+  await Promise.all([owner.p.waitForFunction(()=>proOpenAssignmentReviews(state).length===0&&cloudStatus==='sincronizado'),worker.p.waitForFunction(()=>proOpenAssignmentReviews(state).length===0&&cloudStatus==='sincronizado')]);
+  assert.equal(await owner.p.evaluate(()=>state.allocations.filter(a=>a.key==='PEPINO|BULTO').reduce((n,a)=>n+a.q,0)),2);
+  console.log('PASS concurrent supplier assignments: same intent deduplicated, divergent intent reviewed per product, independent products retained and supplier TXT correct.');
   await timeout(owner.p.evaluate(uid=>cloudAdapter.revokeMember(uid),worker.uid),'revoke');
   // A transaction can abort locally without contacting the server if a cached revision is stale.
   // Prove the deployed security rule with a direct valid write to the synthetic document only.
