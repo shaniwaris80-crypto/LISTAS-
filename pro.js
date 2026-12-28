@@ -99,11 +99,12 @@ function proPreviewHTML(){
 const proOldPedidos=pedidos;
 pedidos=function(){return proOldPedidos()+proPreviewHTML();};
 
-// Reception is strict for newly sent allocations only. Existing records keep
-// their previous entitlement so a migration never revokes existing deliveries.
+// Confirmed supplier sends cover purchases and authorize distribution immediately.
+// Physical receipt is optional; only an explicit closed shortage reduces coverage.
+// This also applies to existing receiptRequired records without migrating data.
 function proReceiptQty(s,a){return fix((s.receipts||[]).filter(r=>r.allocationId===a.id).reduce((n,r)=>n+Number(r.q||0),0));}
 function proSentCovered(s,a){return a.receiptClosed===true?Math.min(a.q,proReceiptQty(s,a)):a.q;}
-function proSupplierAuthorized(s,a){return a.receiptRequired===true?Math.min(a.q,proReceiptQty(s,a)):a.q;}
+function proSupplierAuthorized(s,a){return proSentCovered(s,a);}
 const proLegacyMarkSent=markSupplierSent;
 markSupplierSent=function(s,supplier){
  const drafts=(s.allocations||[]).filter(a=>a.supplier===supplier&&a.status==='draft');
@@ -128,9 +129,17 @@ receiveSupplier=function(s,allocationId,q){
  proLegacyReceive(s,allocationId,Number(q));
  const last=s.receipts[s.receipts.length-1];last.createdAt=new Date().toISOString();last.actor=cloudUser?.id||'local';
 };
+function proAssertSupplierReduction(s,key,reduction){
+ const after=fix(Math.max(0,productStatus(s,key).authorized-reduction));
+ if(arslanQuantityForPaths(s,'delivery',key)>after+1e-8)throw Error('Hay mercancía ya bajada que depende del envío. Corrige primero esas bajadas.');
+ if(arslanQuantityForPaths(s,'load',key)>after+1e-8)throw Error('Hay mercancía cargada que depende del envío. Corrige primero la carga.');
+ const extra=Object.values(arslanSurplusAllocation(s,key)).reduce((n,q)=>n+Number(q||0),0);
+ if(extra>fix(Math.max(0,after-qtyRequested(s,key)))+1e-8)throw Error('Corrige primero la distribución de sobrantes.');
+}
 function proCloseReception(s,allocationId){
  const a=s.allocations.find(x=>x.id===allocationId&&x.status==='sent');if(!a||a.receiptClosed)throw Error('Recepción no disponible');
  if(!a.receiptRequired)throw Error('Pedido anterior a PRO: conserva su autorización y corrígelo desde el envío original.');
+ proAssertSupplierReduction(s,a.key,fix(a.q-proReceiptQty(s,a)));
  a.receiptClosed=true;a.receiptClosedAt=new Date().toISOString();a.receiptMissing=fix(a.q-proReceiptQty(s,a));return a.receiptMissing;
 }
 const proLegacyReopen=reopenSupplierSent;
@@ -144,6 +153,7 @@ arslanRejectSupplierLine=function(s,supplier,key,opts={}){
  const matches=(s.allocations||[]).filter(a=>a.supplier===supplier&&a.status==='sent'&&sameProductKey(s,a.key,key));
  if(matches.length&&matches.every(a=>a.receiptRequired)){
   if(matches.some(a=>proReceiptQty(s,a)>0))throw Error('Ya hay recepción parcial. Cierra la recepción en Recepción de proveedores.');
+  proAssertSupplierReduction(s,key,fix(matches.reduce((n,a)=>n+proSupplierAuthorized(s,a),0)));
   for(const a of matches){a.status='rejected';a.rejectionReason=opts.reason||'SIN_EXISTENCIAS_PROVEEDOR';a.rejectedAt=new Date().toISOString();}
   return {supplier,key,quantity:fix(matches.reduce((n,a)=>n+a.q,0)),count:matches.length};
  }
@@ -151,13 +161,13 @@ arslanRejectSupplierLine=function(s,supplier,key,opts={}){
 };
 function proReception(){
  const lines=(state.allocations||[]).filter(a=>a.status==='sent');
- return sectionTitle('Recepción de proveedores','Marca las cantidades físicamente recibidas. Solo los envíos nuevos de PRO requieren recepción antes de repartir.')+
+ return sectionTitle('Recepción de proveedores','Control físico opcional. Los envíos confirmados ya cuentan como comprados y habilitan el reparto. Cierra la recepción solo si confirmas un faltante real.')+
  '<div class="card"><div class="sectionline"><h2>Recepciones de hoy</h2>'+pill(lines.length+' líneas')+'</div>'+
  (lines.length?lines.map(a=>{
   const got=proReceiptQty(state,a),remaining=fix(Math.max(0,a.q-got)),name=normalizedProductName(a.key.split('|')[0],state);
   const unit=normalizedProductKey(state,a.key).split('|').pop(),legacy=!a.receiptRequired;
   return '<div class="item"><div class="grow"><div class="product">'+esc(name)+'</div><div class="details">'+esc(a.supplier)+' · '+esc(unit)+' · Recibido '+esc(got)+' / '+esc(a.q)+'</div>'+
-   (legacy?pill('Envío anterior · autorización conservada','warn'):a.receiptClosed?pill('Recepción cerrada · faltan '+remaining,remaining?'warn':'ok'):pill(remaining?'Pendiente de recepción':'Recibido',remaining?'warn':'ok'))+
+   (legacy?pill('Envío confirmado · reparto habilitado','warn'):a.receiptClosed?pill('Recepción cerrada · faltan '+remaining,remaining?'warn':'ok'):pill(remaining?'Enviado · recepción opcional':'Recibido',remaining?'warn':'ok'))+
    (!a.receiptClosed&&remaining>0?'<div class="tools">'+btn('pro-receive','Recibir cantidad',a.id,'small dark')+(!legacy?btn('pro-receive-close','Cerrar lo recibido',a.id,'small'):'')+'</div>':'')+'</div></div>';
  }).join(''):'<p class="subtle">No hay pedidos enviados.</p>')+'</div>';
 }

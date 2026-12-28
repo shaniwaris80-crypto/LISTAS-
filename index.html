@@ -1457,7 +1457,7 @@ function actuallyReceived(state,key){const manual=state.manual.filter(m=>samePro
 }
 
 /** Regla única de negocio usada por Global, Compras y Reparto.
- * Un borrador asignado NO autoriza bajadas. Los envíos anteriores conservan la autorización. Los nuevos requieren recepción física.
+ * Un borrador asignado NO autoriza bajadas. Los envíos confirmados autorizan reparto; la recepción física es opcional.
  * La carga permanece completamente independiente.
  */
 function productStatus(state,key){
@@ -5387,20 +5387,20 @@ compras=function(){
  const all=pendingPurchases(state),additional=additionalPurchaseRows(state),subtract=new Map();
  for(const row of additional)if(row.pending>0)subtract.set(row.key,fix((subtract.get(row.key)||0)+row.pending));
  const pending=all.map(row=>({...row,remainingToBuy:fix(Math.max(0,row.remainingToBuy-(subtract.get(row.key)||0)))})).filter(row=>row.remainingToBuy>0||row.unresolved);
- const unavailable=all.filter(row=>row.availability),bought=all.filter(row=>row.manuallyBought>0),additionalVisible=additional.filter(row=>row.pending>0||row.purchased>0||row.availability||row.ready);
+ const unavailable=all.filter(row=>row.availability),manualBought=all.filter(row=>row.manuallyBought>0),bought=all.filter(row=>row.manuallyBought>0||row.assignedSent>0),additionalVisible=additional.filter(row=>row.pending>0||row.purchased>0||row.availability||row.ready);
  const counts={pending:pending.length,additional:additionalVisible.length,manual:bought.length,supplier:all.filter(row=>row.supplierCovered>0).length,unavailable:unavailable.length,all:all.length};
  const filters=[['pending','Pendientes'],['additional','Pedidos adicionales'],['manual','Comprados'],['supplier','Proveedores'],['unavailable','No disponibles'],['all','Todos']];
  const other=purchaseView==='supplier'?all.filter(row=>row.supplierCovered>0):all,exportable=pendingManualPurchaseTXT(state);
- const title={pending:'Por comprar',additional:'Pedidos adicionales',manual:'Compras realizadas',supplier:'Cubierto por proveedores',unavailable:'Sin existencias / fin de campaña',all:'Todos los productos'}[purchaseView]||'Compras';
- const list=purchaseView==='pending'?(pending.map(row=>purchaseItem(row,'pending')).join('')||'<p class="subtle">No quedan compras normales pendientes.</p>'):purchaseView==='additional'?(additionalVisible.map(additionalPurchaseItem).join('')||'<p class="subtle">Todavía no hay pedidos adicionales.</p>'):purchaseView==='manual'?(bought.map(row=>purchaseItem(row,'manual')).join('')||'<p class="subtle">No hay compras manuales confirmadas.</p>'):purchaseView==='unavailable'?(unavailable.map(row=>purchaseItem(row,'unavailable')).join('')||'<p class="subtle">No hay productos marcados sin existencias.</p>'):(other.map(row=>purchaseItem(row,'readonly')).join('')||'<p class="subtle">Sin productos en esta vista.</p>');
+ const title={pending:'Por comprar',additional:'Pedidos adicionales',manual:'Comprados y enviados',supplier:'Cubierto por proveedores',unavailable:'Sin existencias / fin de campaña',all:'Todos los productos'}[purchaseView]||'Compras';
+ const list=purchaseView==='pending'?(pending.map(row=>purchaseItem(row,'pending')).join('')||'<p class="subtle">No quedan compras normales pendientes.</p>'):purchaseView==='additional'?(additionalVisible.map(additionalPurchaseItem).join('')||'<p class="subtle">Todavía no hay pedidos adicionales.</p>'):purchaseView==='manual'?(bought.map(row=>purchaseItem(row,row.manuallyBought>0?'manual':'readonly')).join('')||'<p class="subtle">No hay compras ni envíos confirmados.</p>'):purchaseView==='unavailable'?(unavailable.map(row=>purchaseItem(row,'unavailable')).join('')||'<p class="subtle">No hay productos marcados sin existencias.</p>'):(other.map(row=>purchaseItem(row,'readonly')).join('')||'<p class="subtle">Sin productos en esta vista.</p>');
  return sectionTitle('Compras manuales','Controla lo comprado, lo que falta y lo que hoy no existe, sin duplicar proveedores.')+arslanPurchaseProgressCard()+
  `<label class="shop-search">${uiIcon('search',21)}<input id="searchRows" type="search" placeholder="Buscar producto" autocomplete="off"></label>
  <div class="purchase-tabs" role="group" aria-label="Filtros de compras">${filters.map(([k,label])=>`<button type="button" class="purchase-filter ${purchaseView===k?'active':''}" data-action="purchasefilter" data-key="${k}" aria-pressed="${purchaseView===k}">${label} <span class="filter-count">${counts[k]}</span></button>`).join('')}</div>
- ${purchaseView==='additional'?'<div class="notice green"><b>Pedidos recibidos después de enviar.</b> Compra solo lo que falte para ese destino o marca la referencia como no disponible.':purchaseView==='unavailable'?'<div class="notice amber"><b>Productos cerrados sin compra.</b> «Sin existencias hoy» se libera al cambiar de jornada; «Fin de campaña» permanece hasta reabrirlo.':'<div class="notice green"><b>Compras sin duplicados.</b> Lo enviado o reservado al proveedor no se compra otra vez.'}</div>
+ ${purchaseView==='additional'?'<div class="notice green"><b>Pedidos recibidos después de enviar.</b> Compra solo lo que falte para ese destino o marca la referencia como no disponible.':purchaseView==='unavailable'?'<div class="notice amber"><b>Productos cerrados sin compra.</b> «Sin existencias hoy» se libera al cambiar de jornada; «Fin de campaña» permanece hasta reabrirlo.':'<div class="notice green"><b>Compras sin duplicados.</b> Lo enviado cuenta como comprado y habilita reparto. Lo reservado sin enviar todavía no.'}</div>
  <div class="card purchases-list"><div class="sectionline"><h2>${title}</h2>${pill(counts[purchaseView]+' productos')}</div>
  ${purchaseView==='pending'?`<div class="purchase-bulk"><div class="tools">${btn('manual-copy-pending','Copiar TXT pendiente','','small')}${btn('manual-download-pending','Descargar TXT','','small')}${btn('manual-wa-pending','WhatsApp pendientes','','small green')}</div><details><summary>Acciones masivas · confirmar antes de comprar</summary><div class="tools">${btn('buyall','Marcar pendientes normales como comprados','','small dark')}</div></details><p class="subtle">${exportable?'El TXT excluye los productos marcados sin existencias.':'Todo resuelto.'}</p></div>`:''}<div class="items">${list}</div></div>
- ${purchaseView==='pending'&&bought.length?`<details class="card purchase-completed"><summary>✓ Comprados manualmente · ${bought.length} productos</summary><div class="items">${bought.map(row=>purchaseItem(row,'manual')).join('')}</div></details>`:''}
- ${purchaseView==='manual'&&bought.length?`<div class="card"><div class="tools">${btn('manual-undo-all','Deshacer todas (si no hay reservas ni bajadas)','','small red')}</div></div>`:''}
+ ${purchaseView==='pending'&&manualBought.length?`<details class="card purchase-completed"><summary>✓ Comprados manualmente · ${manualBought.length} productos</summary><div class="items">${manualBought.map(row=>purchaseItem(row,'manual')).join('')}</div></details>`:''}
+ ${purchaseView==='manual'&&manualBought.length?`<div class="card"><div class="tools">${btn('manual-undo-all','Deshacer solo compras manuales (si no hay reservas ni bajadas)','','small red')}</div></div>`:''}
  <div class="card surplus-card"><div class="sectionline"><div><h2>Compra de más · asignar por local</h2><p class="subtle">Solo reparte el sobrante confirmado; el pedido original no cambia.</p></div>${pill(surplus(state).length+' productos')}</div>${surplus(state).length?surplus(state).map(arslanSurplusEditor).join(''):'<p class="subtle">No hay sobrantes confirmados.</p>'}</div>`;
 };
 
@@ -5507,11 +5507,12 @@ function proPreviewHTML(){
 const proOldPedidos=pedidos;
 pedidos=function(){return proOldPedidos()+proPreviewHTML();};
 
-// Reception is strict for newly sent allocations only. Existing records keep
-// their previous entitlement so a migration never revokes existing deliveries.
+// Confirmed supplier sends cover purchases and authorize distribution immediately.
+// Physical receipt is optional; only an explicit closed shortage reduces coverage.
+// This also applies to existing receiptRequired records without migrating data.
 function proReceiptQty(s,a){return fix((s.receipts||[]).filter(r=>r.allocationId===a.id).reduce((n,r)=>n+Number(r.q||0),0));}
 function proSentCovered(s,a){return a.receiptClosed===true?Math.min(a.q,proReceiptQty(s,a)):a.q;}
-function proSupplierAuthorized(s,a){return a.receiptRequired===true?Math.min(a.q,proReceiptQty(s,a)):a.q;}
+function proSupplierAuthorized(s,a){return proSentCovered(s,a);}
 const proLegacyMarkSent=markSupplierSent;
 markSupplierSent=function(s,supplier){
  const drafts=(s.allocations||[]).filter(a=>a.supplier===supplier&&a.status==='draft');
@@ -5536,9 +5537,17 @@ receiveSupplier=function(s,allocationId,q){
  proLegacyReceive(s,allocationId,Number(q));
  const last=s.receipts[s.receipts.length-1];last.createdAt=new Date().toISOString();last.actor=cloudUser?.id||'local';
 };
+function proAssertSupplierReduction(s,key,reduction){
+ const after=fix(Math.max(0,productStatus(s,key).authorized-reduction));
+ if(arslanQuantityForPaths(s,'delivery',key)>after+1e-8)throw Error('Hay mercancía ya bajada que depende del envío. Corrige primero esas bajadas.');
+ if(arslanQuantityForPaths(s,'load',key)>after+1e-8)throw Error('Hay mercancía cargada que depende del envío. Corrige primero la carga.');
+ const extra=Object.values(arslanSurplusAllocation(s,key)).reduce((n,q)=>n+Number(q||0),0);
+ if(extra>fix(Math.max(0,after-qtyRequested(s,key)))+1e-8)throw Error('Corrige primero la distribución de sobrantes.');
+}
 function proCloseReception(s,allocationId){
  const a=s.allocations.find(x=>x.id===allocationId&&x.status==='sent');if(!a||a.receiptClosed)throw Error('Recepción no disponible');
  if(!a.receiptRequired)throw Error('Pedido anterior a PRO: conserva su autorización y corrígelo desde el envío original.');
+ proAssertSupplierReduction(s,a.key,fix(a.q-proReceiptQty(s,a)));
  a.receiptClosed=true;a.receiptClosedAt=new Date().toISOString();a.receiptMissing=fix(a.q-proReceiptQty(s,a));return a.receiptMissing;
 }
 const proLegacyReopen=reopenSupplierSent;
@@ -5552,6 +5561,7 @@ arslanRejectSupplierLine=function(s,supplier,key,opts={}){
  const matches=(s.allocations||[]).filter(a=>a.supplier===supplier&&a.status==='sent'&&sameProductKey(s,a.key,key));
  if(matches.length&&matches.every(a=>a.receiptRequired)){
   if(matches.some(a=>proReceiptQty(s,a)>0))throw Error('Ya hay recepción parcial. Cierra la recepción en Recepción de proveedores.');
+  proAssertSupplierReduction(s,key,fix(matches.reduce((n,a)=>n+proSupplierAuthorized(s,a),0)));
   for(const a of matches){a.status='rejected';a.rejectionReason=opts.reason||'SIN_EXISTENCIAS_PROVEEDOR';a.rejectedAt=new Date().toISOString();}
   return {supplier,key,quantity:fix(matches.reduce((n,a)=>n+a.q,0)),count:matches.length};
  }
@@ -5559,13 +5569,13 @@ arslanRejectSupplierLine=function(s,supplier,key,opts={}){
 };
 function proReception(){
  const lines=(state.allocations||[]).filter(a=>a.status==='sent');
- return sectionTitle('Recepción de proveedores','Marca las cantidades físicamente recibidas. Solo los envíos nuevos de PRO requieren recepción antes de repartir.')+
+ return sectionTitle('Recepción de proveedores','Control físico opcional. Los envíos confirmados ya cuentan como comprados y habilitan el reparto. Cierra la recepción solo si confirmas un faltante real.')+
  '<div class="card"><div class="sectionline"><h2>Recepciones de hoy</h2>'+pill(lines.length+' líneas')+'</div>'+
  (lines.length?lines.map(a=>{
   const got=proReceiptQty(state,a),remaining=fix(Math.max(0,a.q-got)),name=normalizedProductName(a.key.split('|')[0],state);
   const unit=normalizedProductKey(state,a.key).split('|').pop(),legacy=!a.receiptRequired;
   return '<div class="item"><div class="grow"><div class="product">'+esc(name)+'</div><div class="details">'+esc(a.supplier)+' · '+esc(unit)+' · Recibido '+esc(got)+' / '+esc(a.q)+'</div>'+
-   (legacy?pill('Envío anterior · autorización conservada','warn'):a.receiptClosed?pill('Recepción cerrada · faltan '+remaining,remaining?'warn':'ok'):pill(remaining?'Pendiente de recepción':'Recibido',remaining?'warn':'ok'))+
+   (legacy?pill('Envío confirmado · reparto habilitado','warn'):a.receiptClosed?pill('Recepción cerrada · faltan '+remaining,remaining?'warn':'ok'):pill(remaining?'Enviado · recepción opcional':'Recibido',remaining?'warn':'ok'))+
    (!a.receiptClosed&&remaining>0?'<div class="tools">'+btn('pro-receive','Recibir cantidad',a.id,'small dark')+(!legacy?btn('pro-receive-close','Cerrar lo recibido',a.id,'small'):'')+'</div>':'')+'</div></div>';
  }).join(''):'<p class="subtle">No hay pedidos enviados.</p>')+'</div>';
 }

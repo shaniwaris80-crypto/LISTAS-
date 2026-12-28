@@ -32,7 +32,7 @@ const edits=[
   ],
   [
     "\n/** Regla única de negocio usada por Global, Compras y Reparto.\n * Un borrador asignado NO autoriza bajadas. Un pedido realmente marcado\n * como enviado o una compra manual confirmada SÍ las autoriza.\n * La carga permanece completamente independiente.\n */\n",
-    "\n/** Regla única de negocio usada por Global, Compras y Reparto.\n * Un borrador asignado NO autoriza bajadas. Los envíos anteriores conservan la autorización. Los nuevos requieren recepción física.\n * La carga permanece completamente independiente.\n */\n"
+    "\n/** Regla única de negocio usada por Global, Compras y Reparto.\n * Un borrador asignado NO autoriza bajadas. Los envíos confirmados autorizan reparto; la recepción física es opcional.\n * La carga permanece completamente independiente.\n */\n"
   ],
   [
     " if(!row)throw Error('Producto no encontrado');\n if(row.unresolved)throw Error('Revisa el nombre en rojo antes de asignar');\n if(!SUPPLIERS.includes(supplier)||supplier==='COMPRA EXTERNA')throw Error('Selecciona un proveedor válido');\n const active=state.allocations.filter(a=>sameProductKey(state,a.key,key)&&a.status!=='cancelled');\n if(active.some(a=>a.status==='sent'))throw Error('Ya enviado: cualquier cambio requiere una corrección explícita');\n",
