@@ -10,13 +10,23 @@ const server=http.createServer((req,res)=>{if(req.url==='/'){res.writeHead(200,{
  try{await page.goto(url);await page.locator('.pro-dashboard').waitFor({timeout:5000});
  const click=async(action,key)=>{let l=page.locator('[data-action="'+action+'"]'+(key!==undefined?'[data-key="'+encodeURIComponent(key)+'"]':'')).filter({visible:true}).first();await l.click();};
  await click('goto','pedidos');await page.locator('#bulkPaste summary').click();await page.locator('#paste').fill('PEDIDO SP\n3TOMATE RAMA\nPEDIDO SL\n2TOMATE RAMA\nPEDIDO ST\n1TOMATE RAMA');await click('pro-preview');await page.locator('#pro-preview-panel').waitFor();assert.match(await page.locator('#pro-preview-panel').innerText(),/3 líneas/i);await click('pro-import-confirm');assert.equal(await page.evaluate(()=>state.orders.length),3);
+ // Confirm a supplier through the actual button, not a fictional receipt.
+ await page.evaluate(()=>{importBlocks(state,'PEDIDO SP\n2 BANANA');quickAssign(state,totals(state).find(r=>r.product==='BANANA').key,'ESMO');commit('QA borrador');});
+ await click('goto','global');await click('sent','ESMO');
+ assert.equal(await page.evaluate(()=>state.receipts.length),0);
+ await click('goto','compras');await click('purchasefilter','manual');
+ assert.match(await page.locator('.purchases-list').innerText(),/BANANA/);
+ await click('goto','reparto');
+ assert.match(await page.locator('.delivery-pending').innerText(),/2 BANANA/);
+ assert.equal(await page.locator('.delivery-unready').getByText('BANANA',{exact:true}).count(),0);
+ await click('goto','compras');await click('purchasefilter','pending');
  await click('goto','compras');await page.locator('[data-action="purchase-confirm"]').filter({visible:true}).first().click();assert.equal(await page.evaluate(()=>state.manual.reduce((n,m)=>n+m.q,0)),6);
  await click('goto','reparto');await page.locator('.delivery-pending .item').first().scrollIntoViewIfNeeded();assert.match(await page.locator('.delivery-pending .item').first().innerText(),/TOMATE RAMA/i);
  await click('goto','inicio');await click('goto','precios');await page.locator('#pro-price-product').selectOption({label:'BANANA'});await page.locator('#pro-price-cost').fill('20');assert.equal(await page.locator('#pro-price-weight').inputValue(),'20');await click('pro-price-calc');assert.match(await page.locator('#pro-price-result').innerText(),/1.99/);await click('pro-price-save');assert.equal(await page.evaluate(()=>state.proPrices.length),1);
  const [download]=await Promise.all([page.waitForEvent('download'),click('pro-report-xlsx','prices')]);await download.saveAs('/tmp/arslan-pro-test.xlsx');
  await click('goto','inicio');await click('goto','historial');assert.match(await page.locator('main').textContent(),/TOMATE RAMA/i);
  await click('goto','inicio');await click('goto','configuracion');assert.match(await page.locator('main').innerText(),/Diccionario/);
- await page.reload();await page.locator('.pro-dashboard').waitFor();assert.equal(await page.evaluate(()=>state.orders.length),3);assert.equal(await page.evaluate(()=>state.proPrices.length),1);
+ await page.reload();await page.locator('.pro-dashboard').waitFor();assert.equal(await page.evaluate(()=>state.orders.length),4);assert.equal(await page.evaluate(()=>state.proPrices.length),1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.deepEqual(errors,[]);await page.screenshot({path:'/tmp/arslan-pro-mobile-test.png',fullPage:true});console.log('PASS interacción móvil, importación con vista previa, compras, reparto, precios, XLSX, historial, configuración, persistencia y sin errores JS');
  }catch(e){console.error('UI FAIL:',e.message,errors);console.error((await page.locator('body').innerText()).slice(0,2500));process.exitCode=1;}finally{await browser.close();server.close();}

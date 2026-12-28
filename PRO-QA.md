@@ -4,7 +4,7 @@
 
 ## Cambios
 - Corrige TXT con unidades especiales, cantidades negativas/ambiguas, vista previa atómica de importación, duplicados por destino, cantidades pendientes del modo rápido, progreso y fechas.
-- Recuperación persistente de cola v1/v2 por usuario y equipo; transacciones de reparto mantienen CAS. Envios ya registrados mantienen su comportamiento. Los nuevos se habilitan para reparto solo al registrar recepción física.
+- Recuperación persistente de cola v1/v2 por usuario y equipo; transacciones de reparto mantienen CAS. Envios ya registrados mantienen su comportamiento. Todos los envíos confirmados habilitan reparto de inmediato; el control de recepción física es opcional y conserva los faltantes confirmados.
 - Recepción parcial y cierre con faltantes; configuración de proveedores, catálogo y formatos; precios y comparación por proveedor; históricos, filtros, Excel OOXML y reportes imprimibles; respaldos locales y registro de cambios; manifest y service worker de shell.
 - Los PDF se obtienen mediante Imprimir / Guardar PDF. Copias automáticas son locales: no sustituyen una copia externa. No se añaden precios históricos inventados.
 

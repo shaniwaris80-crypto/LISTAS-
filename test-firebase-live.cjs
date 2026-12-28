@@ -101,6 +101,13 @@ const timeout=(p,label,ms=45000)=>Promise.race([p,new Promise((_,reject)=>{let t
   await Promise.all([owner.p.waitForFunction(()=>proOpenAssignmentReviews(state).length===0&&cloudStatus==='sincronizado'),worker.p.waitForFunction(()=>proOpenAssignmentReviews(state).length===0&&cloudStatus==='sincronizado')]);
   assert.equal(await owner.p.evaluate(()=>state.allocations.filter(a=>a.key==='PEPINO|BULTO').reduce((n,a)=>n+a.q,0)),2);
   console.log('PASS concurrent supplier assignments: same intent deduplicated, divergent intent reviewed per product, independent products retained and supplier TXT correct.');
+  // The actual confirmation must authorize the same quantity on the other phone.
+  await owner.p.evaluate(async()=>{markSupplierSent(state,'ESMO');cloudEngine.keepLocal(state);await cloudEngine.flush();});
+  await worker.p.waitForFunction(()=>cloudStatus==='sincronizado'&&state.allocations.some(a=>a.key==='MANGO|BULTO'&&a.status==='sent')&&authorizedQty(state,'MANGO|BULTO')===3,null,{timeout:45000});
+  assert.equal(await worker.p.evaluate(()=>deliveryPlan(state).eligible.find(r=>r.key==='MANGO|BULTO'&&r.dest==='SP').allowed),3);
+  assert.equal(await worker.p.evaluate(()=>state.receipts.length),0);
+  assert.equal(await worker.p.evaluate(()=>pendingPurchases(state).find(r=>r.key==='MANGO|BULTO').remainingToBuy),0);
+  console.log('PASS supplier confirmation instantly authorizes distribution on second device without receipts or duplicate purchases.');
   await timeout(owner.p.evaluate(uid=>cloudAdapter.revokeMember(uid),worker.uid),'revoke');
   // A transaction can abort locally without contacting the server if a cached revision is stale.
   // Prove the deployed security rule with a direct valid write to the synthetic document only.
